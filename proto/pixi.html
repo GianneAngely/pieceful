@@ -1,0 +1,25 @@
+<!doctype html>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#c79a6b}</style>
+<script src="./pixi.min.js"></script>
+<script type="module">
+import { buildAtlas, scatter, step, measure, sized } from "./common.js";
+await sized();
+const dpr = window.devicePixelRatio || 1;
+const built = buildAtlas();
+const app = new PIXI.Application();
+await app.init({ preference: "webgl", resizeTo: window, resolution: dpr, autoDensity: true, background: "#c79a6b" });
+document.body.appendChild(app.canvas);
+const vw = innerWidth, vh = innerHeight;
+const t0 = performance.now();
+const base = PIXI.Texture.from(built.atlas);
+const s = Math.min(vw / 2048, vh / 1536) * 0.9;
+const sprites = scatter(built.puz.pieces.length, vw, vh).map((q, i) => {
+  const f = built.puz.pieces[i].frame;
+  const sp = new PIXI.Sprite(new PIXI.Texture({ source: base.source, frame: new PIXI.Rectangle(f.x, f.y, f.w, f.h) }));
+  sp.anchor.set(0.5); sp.scale.set(s); sp.x = q.x; sp.y = q.y;
+  return app.stage.addChild(sp);
+});
+const tick = measure({ engine: "pixi " + PIXI.VERSION, pieces: sprites.length, atlas: `${built.atlas.width}x${built.atlas.height}`, cutMs: +built.ms.toFixed(0), uploadMs: +(performance.now() - t0).toFixed(0) });
+app.ticker.add(() => { const now = performance.now(); step(sprites, now, vw, vh); tick(now); });
+</script>

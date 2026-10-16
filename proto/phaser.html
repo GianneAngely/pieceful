@@ -1,0 +1,27 @@
+<!doctype html>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#c79a6b}</style>
+<script src="../lib/phaser.min.js"></script>
+<script type="module">
+import { buildAtlas, scatter, step, measure, sized } from "./common.js";
+await sized();
+const dpr = window.devicePixelRatio || 1;
+const built = buildAtlas();
+const vw = innerWidth * dpr, vh = innerHeight * dpr;
+let sprites, tick, uploadMs;
+new Phaser.Game({
+  type: Phaser.WEBGL, width: vw, height: vh, backgroundColor: "#c79a6b", zoom: 1 / dpr,
+  scene: {
+    create() {
+      const t0 = performance.now();
+      const tex = this.textures.addCanvas("atlas", built.atlas);
+      for (const p of built.puz.pieces) tex.add(p.i, 0, p.frame.x, p.frame.y, p.frame.w, p.frame.h);
+      const s = Math.min(vw / 2048, vh / 1536) * 0.9;
+      sprites = scatter(built.puz.pieces.length, vw, vh).map((q, i) => this.add.image(q.x, q.y, "atlas", i).setScale(s));
+      uploadMs = performance.now() - t0;
+      tick = measure({ engine: "phaser 3.90", pieces: sprites.length, atlas: `${built.atlas.width}x${built.atlas.height}`, cutMs: +built.ms.toFixed(0), uploadMs: +uploadMs.toFixed(0) });
+    },
+    update(time) { step(sprites, time, vw, vh); tick(time); },
+  },
+});
+</script>

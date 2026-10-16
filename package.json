@@ -1,0 +1,10 @@
+{
+  "name": "puzzle-desk",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "serve": "node tools/serve.mjs 8087",
+    "bench": "node tools/bench.mjs",
+    "test": "node --test test/*.test.mjs"
+  }
+}
