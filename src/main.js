@@ -7,7 +7,7 @@ import { audio, renderPreview } from "./audio.js";
 
 const DPR = Math.min(window.devicePixelRatio || 1, 2);
 const TOUCH = matchMedia("(pointer: coarse)").matches;
-const COUNTS = [12, 24, 48, 100, 200, 300, 500];
+const COUNTS = [12, 24, 48, 100, 200, 300, 500, 1000];
 const PHONE_MAX = 200;
 const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const params = new URLSearchParams(location.search);

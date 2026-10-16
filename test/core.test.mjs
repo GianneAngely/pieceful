@@ -4,7 +4,7 @@ import { cut, gridFor } from "../src/cut.js";
 import { createBoard, done, find, group, load, moveGroup, save, snap } from "../src/board.js";
 
 test("gridFor stays close to the asked count with near-square cells", () => {
-  for (const n of [12, 24, 48, 100, 200, 300, 500]) for (const [w, h] of [[2048, 1536], [1536, 2048], [2048, 1152]]) {
+  for (const n of [12, 24, 48, 100, 200, 300, 500, 1000]) for (const [w, h] of [[2048, 1536], [1536, 2048], [2048, 1152]]) {
     const { cols, rows } = gridFor(n, w, h);
     assert.ok(Math.abs(cols * rows - n) / n < 0.2, `${n} ${w}x${h} gave ${cols}x${rows}`);
     const aspect = (w / cols) / (h / rows);
