@@ -7,11 +7,12 @@ import { serve } from "./serve.mjs";
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-export async function launch({ width, height, mobile }) {
-  const server = serve(0);
+export async function launch({ width, height, mobile, root }) {
+  const server = serve(0, root);
   const httpPort = await new Promise((r) => server.once("listening", () => r(server.address().port)));
   const port = 9300 + Math.floor(Math.random() * 500);
   const chrome = spawn("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", ["--headless=new", "--hide-scrollbars",
+    "--disable-site-isolation-trials",   // keeps cross-origin iframes in this page's process so ev() can reach them
     `--remote-debugging-port=${port}`, `--user-data-dir=${mkdtempSync(join(tmpdir(), "pz-"))}`, "about:blank"], { stdio: "ignore" });
   let page;
   for (let i = 0; i < 50 && !page; i++) {
@@ -20,16 +21,18 @@ export async function launch({ width, height, mobile }) {
   const ws = new WebSocket(page.webSocketDebuggerUrl);
   await new Promise((r) => (ws.onopen = r));
   let seq = 0;
-  const pending = new Map(), errors = [], requests = [];
+  const pending = new Map(), errors = [], requests = [], contexts = [];
+  let ctxId;   // when set, ev() runs inside that frame
   ws.onmessage = (e) => {
     const m = JSON.parse(e.data);
     if (m.id) { pending.get(m.id)?.(m); pending.delete(m.id); }
     if (m.method === "Runtime.exceptionThrown") errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
     if (m.method === "Runtime.consoleAPICalled" && m.params.type === "error") errors.push(m.params.args.map((a) => a.value ?? a.description).join(" "));
+    if (m.method === "Runtime.executionContextCreated") contexts.push(m.params.context);
     if (m.method === "Network.requestWillBeSent") requests.push({ method: m.params.request.method, url: m.params.request.url });
   };
   const send = (method, params = {}) => new Promise((r) => { const id = ++seq; pending.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
-  const ev = async (expression) => (await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true })).result.result?.value;
+  const ev = async (expression) => (await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true, ...(ctxId ? { contextId: ctxId } : {}) })).result.result?.value;
   await send("Runtime.enable"); await send("Page.enable"); await send("Network.enable"); await send("DOM.enable");
   await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: mobile ? 3 : 2, mobile });
   if (mobile) await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
@@ -38,6 +41,11 @@ export async function launch({ width, height, mobile }) {
   const mouse = (type, x, y, buttons = 1) => send("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons, clickCount: 1 });
   const t = {
     httpPort, send, ev, errors, requests,
+    // run ev() inside the frame whose origin contains `origin` (e.g. the cross-origin game iframe)
+    async useFrame(origin) {
+      for (let i = 0; i < 100 && !ctxId; i++) { ctxId = contexts.findLast((c) => c.origin.includes(origin) && c.auxData?.isDefault)?.id; if (!ctxId) await sleep(100); }
+      return !!ctxId;
+    },
     url: (path) => `http://localhost:${httpPort}/${path}`,
     async open(path) { await send("Page.navigate", { url: t.url(path) }); await sleep(300); await t.ready(); },
     async ready() { for (let i = 0; i < 100 && !(await ev("!!window.pd?.scene?.board && !!document.getElementById('info').textContent")); i++) await sleep(100); await sleep(400); },

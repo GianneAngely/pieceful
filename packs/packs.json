@@ -17,7 +17,7 @@
       "unlock": 1,
       "images": [
         { "id": "cake-tower", "title": "Cake Tower", "src": "games/cake-tower.jpg", "game": { "name": "Cake Tower", "url": "https://gianneangely.itch.io/cake-tower" } },
-        { "id": "claw-friends", "title": "Claw Friends", "src": "games/claw-friends.jpg", "game": { "name": "Claw Friends", "url": null } },
+        { "id": "claw-friends", "title": "Claw Friends", "src": "games/claw-friends.jpg", "game": { "name": "Claw Friends", "url": "https://gianneangely.itch.io/claw-friends" } },
         { "id": "scaredy-bat", "title": "Scaredy Bat", "src": "games/scaredy-bat.jpg", "game": { "name": "Scaredy Bat", "url": null } },
         { "id": "owl-stare", "title": "Owl Stare", "src": "games/owl-stare.jpg", "game": { "name": "Owl Stare", "url": null } }
       ]

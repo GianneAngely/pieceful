@@ -3,11 +3,13 @@ import { cut, gridFor, rng, trace } from "./cut.js";
 import { createBoard, done, find, group, load, moveGroup, save, snap } from "./board.js";
 import * as store from "./store.js";
 import * as lib from "./library.js";
+import { audio, renderPreview } from "./audio.js";
 
 const DPR = Math.min(window.devicePixelRatio || 1, 2);
 const TOUCH = matchMedia("(pointer: coarse)").matches;
 const COUNTS = [12, 24, 48, 100, 200, 300, 500];
 const PHONE_MAX = 200;
+const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const params = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
 const LONG = TOUCH ? 1400 : 2048;   // picture long side: keeps the atlas under 4096 (2400 on phones)
@@ -182,7 +184,7 @@ class Desk extends Phaser.Scene {
   fit(animate, rect = this.view) {
     const cam = this.cameras.main, z = this.fitZoom(rect);
     const cx = (rect.x0 + rect.x1) / 2, cy = (rect.y0 + rect.y1) / 2 - this.hudH() / (2 * z);
-    if (!animate) { cam.setZoom(z); cam.centerOn(cx, cy); return; }
+    if (!animate || REDUCED) { cam.setZoom(z); cam.centerOn(cx, cy); return; }
     this.tweens.add({ targets: cam, zoom: z, scrollX: cx - cam.width / 2, scrollY: cy - cam.height / 2, duration: 900, ease: "Sine.easeInOut" });
   }
   toWorld(sx, sy) {
@@ -298,6 +300,7 @@ class Desk extends Phaser.Scene {
       this.drag = { i, x: w.x, y: w.y, id: p.id };
       this.leaveTray(i);
       this.raise(i); this.sync(i);
+      audio.play("pick");
       if (!this.started) { this.started = true; this.clock.since = performance.now(); }
     } else {
       this.pan = { x: p.x, y: p.y, sx: this.cameras.main.scrollX, sy: this.cameras.main.scrollY, id: p.id };
@@ -336,6 +339,7 @@ class Desk extends Phaser.Scene {
     if (joined) {
       for (const k of group(this.board, i)) this.leaveTray(k);          // a tray piece that got joined leaves its tray
       this.raise(i);
+      if (!done(this.board)) audio.play(joined >= Math.max(6, this.puz.pieces.length * 0.1) ? "chime" : "click");
     } else if (group(this.board, i).length === 1) {
       const k = this.trayAt(i);
       if (k >= 0) { this.trays[k].list.push(i); this.layoutTray(k); }
@@ -351,6 +355,14 @@ class Desk extends Phaser.Scene {
     const { W, H, pad } = this.puz, m = 0.12;
     this.fit(true, { x0: -W * m - pad, x1: W * (1 + m) + pad, y0: -H * m - pad, y1: H * (1 + m) + pad });
     this.tweens.add({ targets: this.shadows, alpha: 0.18, duration: 600 });
+    audio.play("click");
+    this.time.delayedCall(250, () => audio.play("finish"));
+    // "framed": the seams fade into the whole picture and a simple wooden frame appears around it
+    const fw = Math.max(W, H) * 0.035, frame = this.add.graphics().setDepth(1e9 + 1).setAlpha(0);
+    frame.fillStyle(0x7a5236, 1).fillRect(-fw, -fw, W + fw * 2, fw).fillRect(-fw, H, W + fw * 2, fw).fillRect(-fw, 0, fw, H).fillRect(W, 0, fw, H);
+    frame.lineStyle(fw * 0.12, 0xa57a52, 1).strokeRect(-fw * 0.5, -fw * 0.5, W + fw, H + fw);
+    this.tweens.killTweensOf(this.ghost);
+    this.tweens.add({ targets: [this.ghost, frame], alpha: 1, delay: REDUCED ? 0 : 500, duration: REDUCED ? 0 : 1100, ease: "Sine.easeInOut" });
     ui.finished(this, this.clock.base);
     this.saveNow();
     lib.addToGallery({ ref: this.item.ref, title: this.item.title, game: this.item.game, pieces: this.puz.pieces.length,
@@ -362,6 +374,7 @@ class Desk extends Phaser.Scene {
     if (!hidden && this.started && !this.finished && !this.clock.since) this.clock.since = performance.now();
   }
   showGhost(on) {
+    if (this.finished) return;
     this.tweens.killTweensOf(this.ghost);
     this.tweens.add({ targets: this.ghost, alpha: on ? 0.45 : 0, duration: 180 });
   }
@@ -408,6 +421,18 @@ const ui = {
     $("galleryBtn").onclick = () => this.openGallery();
     $("galClose").onclick = () => { $("gallery").hidden = true; };
     $("traysBtn").onclick = () => desk().setTrays(!desk().traysOpen);
+    for (const kind of ["music", "sfx"]) {
+      const b = $(`${kind}Btn`), show = () => { b.classList.toggle("off", !audio.on[kind]); b.setAttribute("aria-pressed", String(audio.on[kind])); };
+      b.onclick = () => { audio.unlock(); audio.set(kind, !audio.on[kind]); show(); };
+      show();
+    }
+    // audio unlocks on the first touch/click/key (browser rule)
+    for (const ev of ["pointerdown", "keydown"]) addEventListener(ev, () => audio.unlock(), { capture: true });
+    addEventListener("keydown", (e) => {
+      if (e.key !== "Escape") return;
+      for (const id of ["picker", "gallery", "preview", "warn"]) $(id).hidden = true;
+      $("previewBtn").classList.remove("on");
+    });
     this.setTimer(pref("timer") === "1");
     $("timerToggle").onclick = () => { this.setTimer($("timer").hidden); pref("timer", $("timer").hidden ? "0" : "1"); };
     $("edges").onclick = () => desk().edgesToTray();
@@ -423,7 +448,7 @@ const ui = {
     $("previewBtn").addEventListener("pointerdown", () => { hold = setTimeout(() => { hold = "on"; desk()?.showGhost(true); }, 350); });
     addEventListener("pointerup", () => { if (hold === "on") { desk()?.showGhost(false); this.skipClick = true; } clearTimeout(hold); hold = null; });
     $("previewBtn").addEventListener("click", (e) => { if (this.skipClick) { this.skipClick = false; e.stopImmediatePropagation(); } }, true);
-    document.addEventListener("visibilitychange", () => desk()?.pause(document.hidden));
+    document.addEventListener("visibilitychange", () => { desk()?.pause(document.hidden); audio.pause(document.hidden); });
     addEventListener("pagehide", () => desk()?.saveNow());
   },
   setTimer(on) { $("timer").hidden = !on; $("timerToggle").textContent = on ? "Hide timer" : "Show timer"; },
@@ -552,7 +577,7 @@ addEventListener("resize", () => game.scale.resize(innerWidth * DPR, innerHeight
 
 // Debug/test hooks for tools/solve.mjs and tools/m2check.mjs.
 window.pd = {
-  game, DPR, store, lib,
+  game, DPR, store, lib, audio, renderPreview,
   get scene() { return desk(); },
   // CSS px on the page for piece i's cell centre, and for where it belongs next to piece j
   at(i) { const s = this.scene, b = s.board, p = s.toScreen(b.x[i] + s.puz.cw / 2, b.y[i] + s.puz.ch / 2); return [p.x / DPR, p.y / DPR]; },
