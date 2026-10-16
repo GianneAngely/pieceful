@@ -1,0 +1,26 @@
+{
+  "_help": "Add a pack: put its pictures in packs/<id>/ and add an entry here. unlock = finished puzzles needed (0 = open). game = optional {name, url}; url null shows 'coming soon'.",
+  "packs": [
+    {
+      "id": "test",
+      "title": "Test pack",
+      "unlock": 0,
+      "images": [
+        { "id": "hills", "title": "Pink hills", "src": "test/hills.jpg" },
+        { "id": "night", "title": "Night sky", "src": "test/night.jpg" },
+        { "id": "stripes", "title": "Stripes and dots", "src": "test/stripes.jpg" }
+      ]
+    },
+    {
+      "id": "games",
+      "title": "From Angel's games",
+      "unlock": 1,
+      "images": [
+        { "id": "cake-tower", "title": "Cake Tower", "src": "games/cake-tower.jpg", "game": { "name": "Cake Tower", "url": "https://gianneangely.itch.io/cake-tower" } },
+        { "id": "claw-friends", "title": "Claw Friends", "src": "games/claw-friends.jpg", "game": { "name": "Claw Friends", "url": null } },
+        { "id": "scaredy-bat", "title": "Scaredy Bat", "src": "games/scaredy-bat.jpg", "game": { "name": "Scaredy Bat", "url": null } },
+        { "id": "owl-stare", "title": "Owl Stare", "src": "games/owl-stare.jpg", "game": { "name": "Owl Stare", "url": null } }
+      ]
+    }
+  ]
+}

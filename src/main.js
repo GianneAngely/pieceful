@@ -1,7 +1,8 @@
-// Puzzle Desk M1: jigsaw core on a plain desk. Cut a test image, drag, snap, groups, finish, zoom/pan.
+// Puzzle Desk: cut a picture into jigsaw pieces on a desk; drag, snap, groups, trays, preview, save, gallery.
 import { cut, gridFor, rng, trace } from "./cut.js";
 import { createBoard, done, find, group, load, moveGroup, save, snap } from "./board.js";
 import * as store from "./store.js";
+import * as lib from "./library.js";
 
 const DPR = Math.min(window.devicePixelRatio || 1, 2);
 const TOUCH = matchMedia("(pointer: coarse)").matches;
@@ -9,38 +10,11 @@ const COUNTS = [12, 24, 48, 100, 200, 300, 500];
 const PHONE_MAX = 200;
 const params = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
+const LONG = TOUCH ? 1400 : 2048;   // picture long side: keeps the atlas under 4096 (2400 on phones)
+const DEFAULT_REF = "pack/test/hills";
 
-// Plain test picture until the art packs exist (M3).
-function testImage(w, h) {
-  const c = document.createElement("canvas");
-  c.width = w; c.height = h;
-  const g = c.getContext("2d");
-  const sky = g.createLinearGradient(0, 0, 0, h);
-  sky.addColorStop(0, "#b7a7e6"); sky.addColorStop(0.6, "#f7c9d4"); sky.addColorStop(1, "#ffe6c7");
-  g.fillStyle = sky; g.fillRect(0, 0, w, h);
-  g.fillStyle = "#fff4b8"; g.beginPath(); g.arc(w * 0.75, h * 0.28, h * 0.11, 0, 7); g.fill();
-  g.fillStyle = "rgba(255,255,255,0.85)";
-  for (const [x, y, s] of [[0.18, 0.2, 1], [0.42, 0.12, 0.7], [0.9, 0.45, 0.8]]) for (const [dx, dy, r] of [[0, 0, 0.06], [0.05, -0.02, 0.07], [0.1, 0.01, 0.05]])
-    { g.beginPath(); g.arc((x + dx * s) * w, (y + dy * s) * h, r * s * h, 0, 7); g.fill(); }
-  const hill = (y, amp, col, ph) => {
-    g.fillStyle = col; g.beginPath(); g.moveTo(0, h);
-    for (let x = 0; x <= w; x += 8) g.lineTo(x, h * y + Math.sin(x / w * 6.3 + ph) * amp * h);
-    g.lineTo(w, h); g.fill();
-  };
-  hill(0.62, 0.05, "#a9d8c0", 0); hill(0.72, 0.04, "#8cc7a8", 2); hill(0.84, 0.03, "#6fb593", 4);
-  g.fillStyle = "#f2b5c4"; g.fillRect(w * 0.2, h * 0.58, w * 0.14, h * 0.16);
-  g.fillStyle = "#c97b8e"; g.beginPath(); g.moveTo(w * 0.18, h * 0.59); g.lineTo(w * 0.27, h * 0.47); g.lineTo(w * 0.36, h * 0.59); g.fill();
-  g.fillStyle = "#fff8ee"; g.fillRect(w * 0.255, h * 0.65, w * 0.03, h * 0.09);
-  for (let k = 0; k < 40; k++) {
-    g.fillStyle = ["#ffd1dc", "#fff2a8", "#c9e7ff", "#ffffff"][k % 4];
-    g.beginPath(); g.arc(((k * 0.6180339) % 1) * w, h * (0.78 + ((k * 0.381) % 1) * 0.2), h * 0.008, 0, 7); g.fill();
-  }
-  return c;
-}
-
-function makePuzzle(count, seed, L = TOUCH ? 1400 : 2048) {   // L keeps the atlas under 4096 (2400 on phones)
-  const W = L, H = Math.round(L * 0.75);
-  const img = testImage(W, H);
+function makePuzzle(count, seed, img) {
+  const W = img.width, H = img.height, L = Math.max(W, H);
   const { cols, rows } = gridFor(count, W, H);
   const puz = cut(W, H, cols, rows, seed);
   const sw = Math.ceil(puz.cw + puz.pad * 2), sh = Math.ceil(puz.ch + puz.pad * 2);
@@ -103,6 +77,7 @@ class Desk extends Phaser.Scene {
 
   init(data) {
     this.saved = data.save ?? null;
+    this.item = data.item; this.picture = data.picture;
     this.count = this.saved?.count ?? data.count ?? Number(params.get("n") ?? 48);
     this.seed = this.saved?.seed ?? data.seed ?? Number(params.get("seed") ?? (Date.now() % 1e9));
   }
@@ -110,14 +85,17 @@ class Desk extends Phaser.Scene {
   create() {
     const cam = this.cameras.main;
     const portrait = cam.height > cam.width;
-    const puz = (this.puz = makePuzzle(this.count, this.seed, this.saved?.L));
+    const puz = (this.puz = makePuzzle(this.count, this.seed, this.picture));
     const r = rng(this.seed ^ 0x9e37);
     const { slots, table } = scatterSlots(puz, portrait, r);
     this.table = table;
     this.trays = trayRects(puz, table, portrait).map((rect) => ({ ...rect, list: [] }));
-    const all = [table, ...this.trays];
-    const m = puz.pad * 0.5;
-    this.view = { x0: Math.min(...all.map((q) => q.x0)) - m, x1: Math.max(...all.map((q) => q.x1)) + m, y0: Math.min(...all.map((q) => q.y0)) - m, y1: Math.max(...all.map((q) => q.y1)) + m };
+    const box = (all) => { const m = puz.pad * 0.5; return { x0: Math.min(...all.map((q) => q.x0)) - m, x1: Math.max(...all.map((q) => q.x1)) + m, y0: Math.min(...all.map((q) => q.y0)) - m, y1: Math.max(...all.map((q) => q.y1)) + m }; };
+    this.views = { open: box([table, ...this.trays]), closed: box([table]) };
+    // phones keep the trays in a drawer (closed at start) so the table gets the room
+    this.drawer = portrait;
+    this.traysOpen = !portrait;
+    this.view = this.traysOpen ? this.views.open : this.views.closed;
     let b;
     if (this.saved) {
       b = this.board = load(this.saved.board, puz.cw, puz.ch);
@@ -153,6 +131,7 @@ class Desk extends Phaser.Scene {
     }
     this.fit(false);
     this.syncAll();
+    this.setTrays(this.traysOpen, false);
 
     this.drag = null; this.pan = null; this.pinch = null;
     this.input.addPointer(1);
@@ -182,12 +161,13 @@ class Desk extends Phaser.Scene {
     for (let y = v.y0 - m; y < v.y1 + m; y += plank) g.lineBetween(v.x0 - m, y, v.x1 + m, y);
     g.fillStyle(0xffffff, 0.12).fillRect(-pad / 2, -pad / 2, W + pad, H + pad);
     g.lineStyle(4, 0xffffff, 0.35).strokeRect(-pad / 2, -pad / 2, W + pad, H + pad);
-    const s = Math.min(this.puz.cw, this.puz.ch);
+    const s = Math.min(this.puz.cw, this.puz.ch), tg = this.add.graphics();
+    this.trayArt = [tg];
     this.trays.forEach((t, k) => {
-      g.fillStyle(0x8a6142, 0.35).fillRoundedRect(t.x0, t.y0, t.x1 - t.x0, t.y1 - t.y0, pad * 0.4);
-      g.lineStyle(Math.max(3, pad * 0.08), 0x6e4a30, 0.6).strokeRoundedRect(t.x0, t.y0, t.x1 - t.x0, t.y1 - t.y0, pad * 0.4);
-      this.add.text(t.x0 + pad * 0.3, t.y1 - pad * 0.25, k === 0 ? "Edges" : `Tray ${k + 1}`, { fontFamily: "system-ui, sans-serif", fontSize: `${Math.round(s * 0.28)}px`, color: "#fff6d8" })
-        .setOrigin(0, 1).setAlpha(0.8);
+      tg.fillStyle(0x8a6142, 0.35).fillRoundedRect(t.x0, t.y0, t.x1 - t.x0, t.y1 - t.y0, pad * 0.4);
+      tg.lineStyle(Math.max(3, pad * 0.08), 0x6e4a30, 0.6).strokeRoundedRect(t.x0, t.y0, t.x1 - t.x0, t.y1 - t.y0, pad * 0.4);
+      this.trayArt.push(this.add.text(t.x0 + pad * 0.3, t.y1 - pad * 0.25, k === 0 ? "Edges" : `Tray ${k + 1}`, { fontFamily: "system-ui, sans-serif", fontSize: `${Math.round(s * 0.28)}px`, color: "#fff6d8" })
+        .setOrigin(0, 1).setAlpha(0.8));
     });
   }
 
@@ -243,6 +223,7 @@ class Desk extends Phaser.Scene {
     for (let i = 0; i < pieces.length; i++) {
       const lx = wx - b.x[i], ly = wy - b.y[i];
       if (lx < -pad || ly < -pad || lx > cw + pad || ly > ch + pad) continue;
+      if (!this.sprites[i].visible) continue;
       const d = this.sprites[i].depth;
       if (d >= bestDepth && ctx.isPointInPath(pieces[i].path, lx, ly)) { best = i; bestDepth = d; }
     }
@@ -252,8 +233,19 @@ class Desk extends Phaser.Scene {
     for (const k of group(this.board, i)) { this.sprites[k].setDepth(++this.top); this.shadows[k].setDepth(this.top); }
   }
 
+  // Drawer (phones): closed trays and the pieces filed in them are hidden and left out of the view.
+  setTrays(open, animate = true) {
+    this.traysOpen = open;
+    for (const o of this.trayArt) o.setVisible(open);
+    for (const t of this.trays) for (const i of t.list) { this.sprites[i].setVisible(open); this.shadows[i].setVisible(open); }
+    this.view = open ? this.views.open : this.views.closed;
+    this.fit(animate);
+    ui.traysChanged(this);
+  }
+
   // ---- trays: loose pieces dropped in a tray line up in its grid; groups just rest there ----
   trayAt(i) {
+    if (!this.traysOpen) return -1;
     const x = this.board.x[i] + this.puz.cw / 2, y = this.board.y[i] + this.puz.ch / 2;
     return this.trays.findIndex((t) => x > t.x0 && x < t.x1 && y > t.y0 && y < t.y1);
   }
@@ -281,6 +273,7 @@ class Desk extends Phaser.Scene {
   }
   // HUD button: every loose edge piece not already in a tray goes to the Edges tray
   edgesToTray() {
+    if (!this.traysOpen) this.setTrays(true);
     const b = this.board, inTray = new Set(this.trays.flatMap((t) => t.list));
     const edges = this.puz.pieces.map((p) => p.i).filter((i) => isEdge(b, i) && group(b, i).length === 1 && !inTray.has(i));
     this.trays[0].list.push(...edges);
@@ -359,6 +352,9 @@ class Desk extends Phaser.Scene {
     this.fit(true, { x0: -W * m - pad, x1: W * (1 + m) + pad, y0: -H * m - pad, y1: H * (1 + m) + pad });
     this.tweens.add({ targets: this.shadows, alpha: 0.18, duration: 600 });
     ui.finished(this, this.clock.base);
+    this.saveNow();
+    lib.addToGallery({ ref: this.item.ref, title: this.item.title, game: this.item.game, pieces: this.puz.pieces.length,
+      ms: Math.round(this.clock.base), at: Date.now(), thumb: lib.thumb(this.puz.img) }).then((list) => ui.galleryChanged(list));
   }
   elapsed() { return this.clock.base + (this.clock.since ? performance.now() - this.clock.since : 0); }
   pause(hidden) {
@@ -372,7 +368,7 @@ class Desk extends Phaser.Scene {
 
   // ---- auto-save (IndexedDB) ----
   snapshot() {
-    return { v: 1, count: this.count, seed: this.seed, L: this.puz.L, image: "test", board: save(this.board),
+    return { v: 1, count: this.count, seed: this.seed, L: this.puz.L, image: this.item.ref, board: save(this.board),
       trays: this.trays.map((t) => t.list.slice()), elapsed: Math.round(this.elapsed()), finished: !!this.finished, at: Date.now() };
   }
   saveSoon() { clearTimeout(this.saveTimer); this.saveTimer = setTimeout(() => this.saveNow(), 400); }
@@ -397,14 +393,27 @@ const ui = {
     const sel = $("count");
     for (const n of COUNTS) sel.add(new Option(`${n} pieces`, n));
     sel.value = String(params.get("n") ?? 48);
-    $("new").onclick = () => this.ask(Number(sel.value));
-    $("again").onclick = () => this.ask(Number(sel.value));
+    $("new").onclick = () => this.openPicker();
+    $("again").onclick = () => this.openPicker();
+    $("start").onclick = () => this.ask(this.choice, Number(sel.value));
+    $("pickClose").onclick = () => { $("picker").hidden = true; };
+    $("photoBtn").onclick = () => $("photoFile").click();
+    $("photoFile").onchange = async () => {
+      const f = $("photoFile").files[0];
+      $("photoFile").value = "";
+      if (!f) return;
+      this.choice = await lib.addPhoto(f);
+      await this.renderPicker();
+    };
+    $("galleryBtn").onclick = () => this.openGallery();
+    $("galClose").onclick = () => { $("gallery").hidden = true; };
+    $("traysBtn").onclick = () => desk().setTrays(!desk().traysOpen);
     this.setTimer(pref("timer") === "1");
     $("timerToggle").onclick = () => { this.setTimer($("timer").hidden); pref("timer", $("timer").hidden ? "0" : "1"); };
     $("edges").onclick = () => desk().edgesToTray();
     $("previewBtn").onclick = () => this.setPreview($("preview").hidden);
     $("preview").onclick = () => this.setPreview(false);
-    $("warnYes").onclick = () => { $("warn").hidden = true; this.start(this.pending); };
+    $("warnYes").onclick = () => { $("warn").hidden = true; this.start(...this.pending); };
     $("warnNo").onclick = () => { $("warn").hidden = true; if (desk().finished) $("done").hidden = false; };
     for (const b of document.querySelectorAll("button")) b.addEventListener("click", () => b.blur());
     // hold Space (or press and hold the Preview button) to see the picture over the board
@@ -422,15 +431,76 @@ const ui = {
     $("preview").style.top = `${document.querySelector(".bar").getBoundingClientRect().bottom + 10}px`;   // below the HUD, which wraps on phones
     $("preview").hidden = !on; $("previewBtn").classList.toggle("on", on);
   },
-  ask(n) {
-    if (TOUCH && n > PHONE_MAX) { this.pending = n; $("warnN").textContent = n; $("done").hidden = true; $("warn").hidden = false; return; }
-    this.start(n);
+  ask(ref, n) {
+    if (TOUCH && n > PHONE_MAX) { this.pending = [ref, n]; $("warnN").textContent = n; $("done").hidden = true; $("picker").hidden = true; $("warn").hidden = false; return; }
+    this.start(ref, n);
   },
-  start(n) { $("done").hidden = true; desk().scene.restart({ count: n, seed: Date.now() % 1e9 }); },
+  async start(ref, n) {
+    $("picker").hidden = true; $("done").hidden = true;
+    const item = (await lib.find(ref)) ?? (await lib.find(DEFAULT_REF));
+    desk().scene.restart({ item, picture: await lib.picture(item, LONG), count: n, seed: Date.now() % 1e9 });
+  },
+
+  // ---- picture picker: packs (locked until enough puzzles are finished) and the player's photos ----
+  async openPicker() {
+    $("done").hidden = true; $("gallery").hidden = true;
+    this.choice ??= desk()?.item.ref ?? DEFAULT_REF;
+    await this.renderPicker();
+    $("picker").hidden = false;
+  },
+  async renderPicker() {
+    const finished = (await lib.gallery()).length, box = $("pickList");
+    box.replaceChildren();
+    const section = (title, note) => {
+      const h = document.createElement("h3"); h.textContent = title;
+      if (note) { const n = document.createElement("small"); n.textContent = note; h.append(" ", n); }
+      const row = document.createElement("div"); row.className = "tiles";
+      box.append(h, row);
+      return row;
+    };
+    const tile = (row, ref, src, title, locked) => {
+      const b = document.createElement("button");
+      b.className = "tile" + (ref === this.choice ? " sel" : ""); b.disabled = locked; b.dataset.ref = ref;
+      const im = document.createElement("img"); im.src = src; im.alt = "";
+      const t = document.createElement("span"); t.textContent = title;
+      b.append(im, t);
+      b.onclick = () => { this.choice = ref; for (const o of box.querySelectorAll(".tile")) o.classList.toggle("sel", o === b); };
+      row.append(b);
+    };
+    const mine = section("Your photos", "stay on this device, never uploaded");
+    for (const id of await lib.photos()) {
+      const blob = await store.get(`photo:${id}`);
+      if (blob) tile(mine, `photo/${id}`, URL.createObjectURL(blob), "Photo", false);
+    }
+    for (const pack of await lib.loadPacks()) {
+      const left = pack.unlock - finished;
+      const row = section(pack.title, left > 0 ? `finish ${left} more puzzle${left > 1 ? "s" : ""} to unlock` : "");
+      for (const img of pack.images) tile(row, `pack/${pack.id}/${img.id}`, `packs/${img.src}`, img.title, left > 0);
+    }
+  },
+
+  // ---- gallery of finished puzzles ----
+  async openGallery() {
+    $("picker").hidden = true; $("done").hidden = true;
+    const list = await lib.gallery(), box = $("galList");
+    box.replaceChildren();
+    if (!list.length) { const p = document.createElement("p"); p.textContent = "Finish a puzzle and it gets framed here."; box.append(p); }
+    for (const e of list) {
+      const f = document.createElement("figure"), im = document.createElement("img"), cap = document.createElement("figcaption");
+      im.src = e.thumb; im.alt = e.title;
+      cap.textContent = `${e.title} · ${e.pieces} pieces · ${fmt(e.ms)} · ${new Date(e.at).toLocaleDateString()}`;
+      f.append(im, cap);
+      if (e.game) f.append(gameLink(e.game));
+      box.append(f);
+    }
+    $("gallery").hidden = false;
+  },
+  galleryChanged(list) { $("galleryBtn").textContent = `Gallery (${list.length})`; },
+  traysChanged(s) { $("traysBtn").hidden = !s.drawer; $("traysBtn").textContent = s.traysOpen ? "Hide trays" : "Trays"; },
   newPuzzle(s) {
     $("done").hidden = true;
     $("count").value = String(COUNTS.includes(s.count) ? s.count : $("count").value);
-    $("info").textContent = `${s.puz.pieces.length} pieces`;
+    $("info").textContent = `${s.item.title} · ${s.puz.pieces.length} pieces`;
     const c = document.createElement("canvas"), w = 480;
     c.width = w; c.height = Math.round(w * s.puz.H / s.puz.W);
     c.getContext("2d").drawImage(s.puz.img, 0, 0, c.width, c.height);
@@ -441,10 +511,18 @@ const ui = {
     if (!$("timer").hidden) $("timer").textContent = fmt(s.elapsed());
   },
   finished(s, ms) {
-    $("doneText").textContent = `${s.puz.pieces.length} pieces · ${fmt(ms)}`;
+    $("doneText").textContent = `${s.item.title} · ${s.puz.pieces.length} pieces · ${fmt(ms)}`;
+    $("doneGame").replaceChildren(...(s.item.game ? [gameLink(s.item.game)] : []));
     setTimeout(() => { if ($("warn").hidden) $("done").hidden = false; }, 900);
   },
 };
+// "Play Cake Tower" for pictures from Angel's games (a link only once the game has a public page)
+function gameLink(g) {
+  if (!g.url) { const t = document.createElement("span"); t.className = "game"; t.textContent = `${g.name}: coming soon`; return t; }
+  const a = document.createElement("a"); a.className = "game"; a.href = g.url; a.target = "_blank"; a.rel = "noopener";
+  a.textContent = `Play ${g.name}`;
+  return a;
+}
 const fmt = (ms) => { const t = Math.floor(ms / 1000); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`; };
 let game;
 const desk = () => game?.scene.getScene("desk");
@@ -454,8 +532,14 @@ ui.init();
 await new Promise((r) => { const f = () => (innerWidth > 0 && innerHeight > 0 ? r() : requestAnimationFrame(f)); f(); });
 // resume the saved puzzle unless it is finished, ?new is set, or the URL asks for a different one
 const saved = await store.get("current");
-const wantsOther = params.has("n") && (Number(params.get("n")) !== saved?.count || (params.has("seed") && Number(params.get("seed")) !== saved?.seed));
-const resume = saved?.v === 1 && !saved.finished && !params.has("new") && !wantsOther ? saved : null;
+const wantsOther = (params.has("n") && (Number(params.get("n")) !== saved?.count || (params.has("seed") && Number(params.get("seed")) !== saved?.seed)))
+  || (params.has("img") && params.get("img") !== saved?.image);
+let resume = saved?.v === 1 && saved.image !== "test" && !saved.finished && !params.has("new") && !wantsOther ? saved : null;
+let item = await lib.find(resume?.image ?? params.get("img") ?? DEFAULT_REF);
+if (!item) { resume = null; item = await lib.find(DEFAULT_REF); }   // e.g. a photo that was dropped
+const picture = await lib.picture(item, resume?.L ?? LONG);
+if (location.search) history.replaceState(null, "", location.pathname);   // URL options apply once; a reload resumes
+ui.galleryChanged(await lib.gallery());
 game = new Phaser.Game({
   type: Phaser.WEBGL,
   parent: "game",
@@ -463,12 +547,12 @@ game = new Phaser.Game({
   banner: false,
   scale: { mode: Phaser.Scale.NONE, width: innerWidth * DPR, height: innerHeight * DPR, zoom: 1 / DPR },
 });
-game.scene.add("desk", Desk, true, { save: resume });
+game.scene.add("desk", Desk, true, { save: resume, item, picture });
 addEventListener("resize", () => game.scale.resize(innerWidth * DPR, innerHeight * DPR));
 
 // Debug/test hooks for tools/solve.mjs and tools/m2check.mjs.
 window.pd = {
-  game, DPR, store,
+  game, DPR, store, lib,
   get scene() { return desk(); },
   // CSS px on the page for piece i's cell centre, and for where it belongs next to piece j
   at(i) { const s = this.scene, b = s.board, p = s.toScreen(b.x[i] + s.puz.cw / 2, b.y[i] + s.puz.ch / 2); return [p.x / DPR, p.y / DPR]; },

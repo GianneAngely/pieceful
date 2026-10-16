@@ -73,6 +73,7 @@ try {
 
   // edges to tray
   await click("edges");
+  await sleep(1100);   // on phones this opens the tray drawer (0.9 s camera move)
   const st1 = await ev("pd.state()");
   const edges = 2 * (st0.cols + st0.rows) - 4;
   check("Edges to tray moves every edge piece", st1.trays[0] === edges, `${st1.trays[0]}/${edges}`);

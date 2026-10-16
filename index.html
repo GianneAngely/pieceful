@@ -21,16 +21,42 @@
   .polaroid { position: fixed; right: 14px; top: 60px; width: min(240px, 42vw); background: #fffdf7; padding: 8px 8px 26px;
     box-shadow: 0 6px 16px rgba(74,52,35,.35); transform: rotate(2deg); cursor: pointer; }
   .polaroid img { display: block; width: 100%; }
+  .panel { position: fixed; inset: 12px; max-width: 760px; margin: 0 auto; background: #fff8ee; border-radius: 8px;
+    box-shadow: 0 8px 24px rgba(74,52,35,.4); display: flex; flex-direction: column; overflow: hidden; }
+  .panel .head, .panel .foot { display: flex; gap: 8px; align-items: center; padding: 10px 14px; }
+  .panel .head { justify-content: space-between; border-bottom: 1px solid #ecdcc4; }
+  .panel .foot { border-top: 1px solid #ecdcc4; flex-wrap: wrap; }
+  .panel h2 { margin: 0; font-size: 20px; }
+  .panel h3 { margin: 14px 0 6px; font-size: 15px; }
+  .panel h3 small { font-weight: normal; color: #8a6a50; }
+  .panel button, .panel select { font: inherit; font-size: 14px; border: 0; border-radius: 4px; padding: 8px 12px; background: #fff0c4;
+    color: #4a3423; box-shadow: 0 2px 0 rgba(74,52,35,.25); cursor: pointer; }
+  .panel .go { background: #ffd66e; font-weight: 600; margin-left: auto; }
+  #pickList, #galList { overflow-y: auto; padding: 0 14px 14px; flex: 1; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; }
+  .panel .tile { padding: 6px; display: flex; flex-direction: column; gap: 4px; background: #fffdf7; text-align: left; }
+  .tile img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; display: block; }
+  .tile span { font-size: 13px; }
+  .panel .tile.sel { outline: 3px solid #e8a33b; }
+  .panel .tile:disabled { opacity: .45; cursor: default; }
+  #galList { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 14px; padding-top: 14px; align-content: start; }
+  #galList figure { margin: 0; background: #fffdf7; padding: 8px 8px 10px; box-shadow: 0 3px 8px rgba(74,52,35,.25); }
+  #galList figure:nth-child(odd) { transform: rotate(-1.2deg); } #galList figure:nth-child(even) { transform: rotate(1deg); }
+  #galList img { width: 100%; display: block; }
+  #galList figcaption { font-size: 13px; margin-top: 6px; }
+  .game { display: inline-block; margin-top: 6px; font-size: 14px; color: #b83d62; font-weight: 600; }
+  span.game { color: #8a6a50; font-weight: normal; }
   [hidden] { display: none !important; }
 </style>
 </head>
 <body>
 <div id="game"></div>
 <div class="bar">
-  <select id="count" aria-label="Pieces"></select>
   <button id="new">New puzzle</button>
+  <button id="galleryBtn">Gallery</button>
   <span id="info"></span>
   <button id="edges">Edges to tray</button>
+  <button id="traysBtn" hidden>Trays</button>
   <button id="previewBtn" title="Tap: picture card. Hold (or hold Space): see-through picture on the board">Preview</button>
   <button id="timerToggle">Show timer</button>
   <span id="timer" hidden>0:00</span>
@@ -39,7 +65,22 @@
 <div class="card" id="done" hidden>
   <h2>Puzzle complete!</h2>
   <p id="doneText"></p>
+  <p id="doneGame"></p>
   <button id="again">New puzzle</button>
+</div>
+<div class="panel" id="picker" hidden>
+  <div class="head"><h2>New puzzle</h2><button id="pickClose" aria-label="Close">Close</button></div>
+  <div id="pickList"></div>
+  <div class="foot">
+    <button id="photoBtn">Use my photo</button>
+    <input type="file" id="photoFile" accept="image/*" hidden>
+    <select id="count" aria-label="Pieces"></select>
+    <button id="start" class="go">Start</button>
+  </div>
+</div>
+<div class="panel" id="gallery" hidden>
+  <div class="head"><h2>Gallery</h2><button id="galClose" aria-label="Close">Close</button></div>
+  <div id="galList"></div>
 </div>
 <div class="card" id="warn" hidden>
   <p><b id="warnN"></b> pieces are very tiny on a phone. Play anyway?</p>
