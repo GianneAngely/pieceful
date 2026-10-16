@@ -2,7 +2,7 @@
 python3 tools/make_game_pack.py   writes packs/games/<id>.webp (4:3) + <id>-thumb.webp
   cake-tower:   the shop background with a tower of real cake tier sprites stacked on the counter
   claw-friends: itch cover art
-  owl-stare: concept gameplay screen;  scaredy-bat: Flow redraw (art/flow/2k-games, gitignored) from the game's own Flow concept art
+  owl-stare, scaredy-bat: Flow redraws (art/flow/2k-games, gitignored) from each game's own Flow concept art
 Reads the sister projects in ~/Documents/Projects (never writes there).
 """
 import json
@@ -15,10 +15,10 @@ GAMES = ROOT.parent
 OUT = ROOT / "packs/games"
 
 
-def crop43(im):
+def crop43(im, align=0.5):   # align: 0 = keep the left edge, 1 = keep the right edge
     w, h = im.size
     if w / h > 4 / 3:
-        nw = round(h * 4 / 3); return im.crop(((w - nw) // 2, 0, (w - nw) // 2 + nw, h))
+        nw = round(h * 4 / 3); x = round((w - nw) * align); return im.crop((x, 0, x + nw, h))
     nh = round(w * 3 / 4); return im.crop((0, (h - nh) // 2, w, (h - nh) // 2 + nh))
 
 
@@ -53,7 +53,7 @@ def main():
     pics = {
         "cake-tower": cake_tower(),
         "claw-friends": crop43(Image.open(GAMES / "ClawFriends/itch/cover-raw.png").convert("RGB")),
-        "owl-stare": crop43(Image.open(GAMES / "OwlStare/concept/screen.jpg").convert("RGB")),   # Flow redraw had puzzle lines baked in
+        "owl-stare": crop43(Image.open(next((ROOT / "art/flow/2k-games").glob("Owls_sitting*.jpg"))).convert("RGB"), align=0.85),   # keep the crowned boss owl
         "scaredy-bat": crop43(Image.open(next((ROOT / "art/flow/2k-games").glob("Bat_flying*.jpg"))).convert("RGB")),
     }
     for pid, im in pics.items():
