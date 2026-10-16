@@ -54,6 +54,7 @@ try {
     }
     await sleep(30);
   };
+  const t_ev_click = async (sel) => { await ev(`document.querySelector(${JSON.stringify(sel)}).click(), 1`); await sleep(300); };
   const click = async (id) => {
     const [x, y] = await ev(`(() => { const r = document.getElementById('${id}').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
     if (mobile) { await touch("touchStart", [[x, y]]); await touch("touchEnd", []); }
@@ -125,6 +126,14 @@ try {
     check("release hides it, no card", (await ev("pd.scene.ghost.alpha")) === 0 && (await ev("document.getElementById('preview').hidden")));
   }
 
+  // desk surface + music track from the Desk & music popover
+  await click("deskBtn");
+  await t_ev_click(".swatch[data-desk=pink]");
+  await t_ev_click("#tracks button[data-track=night]");
+  check("desk colour applies", (await ev("pd.scene.cameras.main.backgroundColor.rgba")) === "rgba(239,198,208,1)" && !(await ev("pd.scene.woodTiles[0].visible")));
+  await shot("4b-desk-pink");
+  await click("settingsClose");
+
   // auto-save then reload: same positions, groups, trays, timer setting
   await sleep(700);
   const before = await ev("JSON.stringify({ b: pd.scene.snapshot().board, t: pd.scene.snapshot().trays })");
@@ -137,6 +146,7 @@ try {
   const t1 = await ev("pd.scene.elapsed()");
   check("play time kept across reload", t1 >= t0 - 1000 && t1 > 500, `${Math.round(t0)} -> ${Math.round(t1)}`);
   check("timer setting kept", await ev("!document.getElementById('timer').hidden"));
+  check("desk colour and music track kept", (await ev("pd.scene.cameras.main.backgroundColor.rgba")) === "rgba(239,198,208,1)" && (await ev("pd.audio.track")) === "night");
   await shot("5-resumed");
 
   // ?new starts over

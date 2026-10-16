@@ -49,14 +49,14 @@ try {
   // picker: games pack locked before any finished puzzle
   await t.tap("#new");
   await sleep(800);
-  check("picker lists packs", (await t.ev("document.querySelectorAll('.tile').length")) === 7);
+  check("picker lists packs", (await t.ev("document.querySelectorAll('.tile').length")) === 20);
   check("games pack locked at start", await t.ev("[...document.querySelectorAll('.tile[data-ref^=\"pack/games\"]')].every((b) => b.disabled)"));
   await shot("1-picker-locked");
   await t.tap("#pickClose");
 
   // finish Night sky (12) -> gallery 1, games pack unlocks
-  await pick("pack/test/night", 12);
-  check("picked image is used", (await t.ev("document.getElementById('info').textContent")).startsWith("Night sky"));
+  await pick("pack/cafe/night-cafe", 12);
+  check("picked image is used", (await t.ev("document.getElementById('info').textContent")).startsWith("Night café"));
   check("solve Night sky", await t.solve());
   await shot("2-night-done");
   check("finished puzzle goes to the gallery", (await t.ev("pd.lib.gallery().then((g) => g.length)")) === 1);
@@ -73,8 +73,8 @@ try {
   const link = await t.ev("(() => { const a = document.querySelector('#doneGame a'); return a && [a.textContent, a.href, a.target, a.rel]; })()");
   check("finish card: Play Cake Tower link", link?.[0] === "Play Cake Tower" && link[1] === "https://gianneangely.itch.io/cake-tower" && link[2] === "_blank", JSON.stringify(link));
   await shot("4-cake-done");
-  await pick("pack/games/owl-stare", 12);
-  check("solve Owl Stare", await t.solve());
+  await pick("pack/games/scaredy-bat", 12);
+  check("solve Scaredy Bat", await t.solve());
   await sleep(500);
   check("unreleased game: coming soon, no link", await t.ev("!document.querySelector('#doneGame a') && document.getElementById('doneGame').textContent.includes('coming soon')"));
 

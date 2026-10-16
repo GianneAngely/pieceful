@@ -3,7 +3,7 @@ import { cut, gridFor, rng, trace } from "./cut.js";
 import { createBoard, done, find, group, load, moveGroup, save, snap } from "./board.js";
 import * as store from "./store.js";
 import * as lib from "./library.js";
-import { audio, renderPreview } from "./audio.js";
+import { audio, renderPreview, TRACKS } from "./audio.js";
 
 const DPR = Math.min(window.devicePixelRatio || 1, 2);
 const TOUCH = matchMedia("(pointer: coarse)").matches;
@@ -13,7 +13,7 @@ const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const params = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
 const LONG = TOUCH ? 1400 : 2048;   // picture long side: keeps the atlas under 4096 (2400 on phones)
-const DEFAULT_REF = "pack/test/hills";
+const DEFAULT_REF = "pack/cafe/storefront";
 
 function makePuzzle(count, seed, img) {
   const W = img.width, H = img.height, L = Math.max(W, H);
@@ -93,6 +93,11 @@ const isEdge = (b, i) => { const c = i % b.cols, r = (i / b.cols) | 0; return c 
 class Desk extends Phaser.Scene {
   constructor() { super("desk"); }
 
+  preload() {
+    for (const name of ["tray", "paper", "frame", "washi-0", "washi-1"]) if (!this.textures.exists(name)) this.load.image(name, `assets/art/${name}.webp`);
+    if (!this.textures.exists("desk-wood")) this.load.image("desk-wood", "assets/art/desk-wood.jpg");
+  }
+
   init(data) {
     this.saved = data.save ?? null;
     this.item = data.item; this.picture = data.picture;
@@ -134,7 +139,7 @@ class Desk extends Phaser.Scene {
       stex.add(p.i, 0, Math.floor(p.frame.x / 2), Math.floor(p.frame.y / 2), Math.floor(p.frame.w / 2), Math.floor(p.frame.h / 2));
     }
     this.textures.addCanvas("picture", puz.img);
-    for (const [key, make] of [["wood", woodTile], ["spark", sparkDot]]) if (!this.textures.exists(key)) this.textures.addCanvas(key, make());
+    if (!this.textures.exists("spark")) this.textures.addCanvas("spark", sparkDot());
 
     this.drawDesk();
     this.shadowLayer = this.add.layer();
@@ -180,33 +185,33 @@ class Desk extends Phaser.Scene {
     if (!this.saved) this.saveSoon();
   }
 
-  // Desk until the Cake Tower style art exists: procedural wood planks, a paper sheet with washi tape for the build zone,
-  // and wooden trays. All drawn in code.
+  // Cake Tower style desk art from Flow (tools/process_art.py): wood planks, a paper sheet with washi tape under the
+  // build zone, wooden trays. Paper, trays and the finish frame are NineSlices so they stretch to any size.
   drawDesk() {
     const v = this.view, { W, H, pad } = this.puz, L = Math.max(W, H), s = Math.min(this.puz.cw, this.puz.ch);
-    // wood tiles covering the view and the zoomed-out margin (a TileSprite would allocate a world-sized canvas)
-    const tw = L * 0.7, span = Math.max(v.x1 - v.x0, v.y1 - v.y0), cx = (v.x0 + v.x1) / 2, cy = (v.y0 + v.y1) / 2;
+    // wood tiles over the view and the zoomed-out margin, mirrored every other tile so the edges meet seamlessly
+    // (a TileSprite would allocate a world-sized canvas)
+    this.woodTiles = [];
+    const tw = L * 1.1, span = Math.max(v.x1 - v.x0, v.y1 - v.y0), cx = (v.x0 + v.x1) / 2, cy = (v.y0 + v.y1) / 2;
     for (let y = Math.floor((cy - span) / tw) * tw; y < cy + span; y += tw)
-      for (let x = Math.floor((cx - span) / tw) * tw; x < cx + span; x += tw) this.add.image(x, y, "wood").setOrigin(0).setScale(tw / 1024);
-    // paper sheet under the build zone: soft layered shadow, sheet, tape on two corners
-    const g = this.add.graphics(), m = pad * 0.6;
-    for (let k = 6; k >= 1; k--) g.fillStyle(0x3c2410, 0.035).fillRoundedRect(-m - k * s * 0.02 + s * 0.03, -m - k * s * 0.02 + s * 0.05, W + 2 * m + k * s * 0.04, H + 2 * m + k * s * 0.04, s * 0.08);
-    g.fillStyle(0xfbf5ea, 1).fillRect(-m, -m, W + 2 * m, H + 2 * m);
-    g.lineStyle(Math.max(2, s * 0.02), 0xe9dcc6, 1).strokeRect(-m, -m, W + 2 * m, H + 2 * m);
-    const tape = (x, y, angle, color) => this.add.rectangle(x, y, L * 0.12, L * 0.035, color, 0.78).setAngle(angle);
-    tape(-m + L * 0.02, -m + L * 0.01, -38, 0xf6b7c8); tape(W + m - L * 0.02, H + m - L * 0.01, -38, 0xa9d8c0);
-    // wooden trays: rim, recessed floor, shade along the inner top-left
-    const tg = this.add.graphics(), r = pad * 0.45, rim = Math.max(4, pad * 0.18);
+      for (let x = Math.floor((cx - span) / tw) * tw; x < cx + span; x += tw)
+        this.woodTiles.push(this.add.image(x + tw / 2, y + tw / 2, "desk-wood").setScale(tw / 1024).setFlip(Math.round(x / tw) % 2 !== 0, Math.round(y / tw) % 2 !== 0));
+    this.setDesk(ui.desk());
+    // paper sheet under the build zone: soft layered shadow, the sheet, washi tape on two corners
+    const g = this.add.graphics(), m = pad * 0.6, k = L / 1024;
+    for (let q = 6; q >= 1; q--) g.fillStyle(0x3c2410, 0.035).fillRoundedRect(-m - q * s * 0.02 + s * 0.03, -m - q * s * 0.02 + s * 0.05, W + 2 * m + q * s * 0.04, H + 2 * m + q * s * 0.04, s * 0.08);
+    this.add.nineslice(W / 2, H / 2, "paper", null, (W + 2 * m) / k, (H + 2 * m) / k, 50, 50, 50, 50).setScale(k);
+    const tape = (x, y, key) => this.add.image(x, y, key).setScale((L * 0.14) / 260).setAngle(48);
+    tape(-m + L * 0.015, -m + L * 0.005, "washi-0"); tape(W + m - L * 0.015, H + m - L * 0.005, "washi-1");
+    // wooden trays with a soft shadow; the rim scales with the piece size
+    const tg = this.add.graphics(), rim = Math.max(4, pad * 0.18), tk = Math.max(0.4, pad / 70);
     this.trayArt = [tg];
-    this.trays.forEach((t, k) => {
+    this.trays.forEach((t, n) => {
       const w = t.x1 - t.x0, h = t.y1 - t.y0;
-      for (let q = 4; q >= 1; q--) tg.fillStyle(0x3c2410, 0.06).fillRoundedRect(t.x0 - q * rim * 0.3 + rim * 0.3, t.y0 - q * rim * 0.3 + rim * 0.6, w + q * rim * 0.6, h + q * rim * 0.6, r);
-      tg.fillStyle(0xa47148, 1).fillRoundedRect(t.x0, t.y0, w, h, r);
-      tg.fillStyle(0x7d5233, 1).fillRoundedRect(t.x0 + rim, t.y0 + rim, w - 2 * rim, h - 2 * rim, r * 0.7);
-      tg.fillStyle(0x4a2c14, 0.25).fillRect(t.x0 + rim, t.y0 + rim, w - 2 * rim, rim * 0.8).fillRect(t.x0 + rim, t.y0 + rim, rim * 0.8, h - 2 * rim);
-      tg.lineStyle(Math.max(2, rim * 0.25), 0xd8a878, 0.7).strokeRoundedRect(t.x0 + rim * 0.15, t.y0 + rim * 0.15, w - rim * 0.3, h - rim * 0.3, r);
-      this.trayArt.push(this.add.text(t.x0 + rim * 1.6, t.y1 - rim * 1.3, k === 0 ? "Edges" : `Tray ${k + 1}`, { fontFamily: "Fredoka, system-ui, sans-serif", fontStyle: "600", fontSize: `${Math.round(s * 0.28)}px`, color: "#f3dcc0" })
-        .setOrigin(0, 1).setAlpha(0.85));
+      for (let q = 4; q >= 1; q--) tg.fillStyle(0x3c2410, 0.06).fillRoundedRect(t.x0 - q * rim * 0.3 + rim * 0.3, t.y0 - q * rim * 0.3 + rim * 0.6, w + q * rim * 0.6, h + q * rim * 0.6, pad * 0.45);
+      this.trayArt.push(this.add.nineslice(t.x0 + w / 2, t.y0 + h / 2, "tray", null, w / tk, h / tk, 110, 110, 110, 110).setScale(tk));
+      this.trayArt.push(this.add.text(t.x0 + rim * 2.4, t.y1 - rim * 2, n === 0 ? "Edges" : `Tray ${n + 1}`, { fontFamily: "Fredoka, system-ui, sans-serif", fontStyle: "600", fontSize: `${Math.round(s * 0.28)}px`, color: "#7a4a2e" })
+        .setOrigin(0, 1).setAlpha(0.8));
     });
   }
 
@@ -287,6 +292,13 @@ class Desk extends Phaser.Scene {
   }
   raise(i) {
     for (const k of group(this.board, i)) { this.sprites[k].setDepth(++this.top); this.shadows[k].setDepth(this.top); }
+  }
+
+  // Desk surface the player picked: tinted wood, or a plain colour like tanggle's backgrounds
+  setDesk(d) {
+    const wood = d.kind === "wood";
+    for (const t of this.woodTiles) t.setVisible(wood).setTint(wood ? d.tint : 0xffffff);
+    this.cameras.main.setBackgroundColor(wood ? "#8a6448" : d.color);
   }
 
   // Drawer (phones): closed trays and the pieces filed in them are hidden and left out of the view.
@@ -422,9 +434,8 @@ class Desk extends Phaser.Scene {
     audio.play("click");
     this.time.delayedCall(250, () => audio.play("finish"));
     // "framed": the seams fade into the whole picture and a simple wooden frame appears around it
-    const fw = Math.max(W, H) * 0.035, frame = this.add.graphics().setDepth(1e9 + 1).setAlpha(0);
-    frame.fillStyle(0x7a5236, 1).fillRect(-fw, -fw, W + fw * 2, fw).fillRect(-fw, H, W + fw * 2, fw).fillRect(-fw, 0, fw, H).fillRect(W, 0, fw, H);
-    frame.lineStyle(fw * 0.12, 0xa57a52, 1).strokeRect(-fw * 0.5, -fw * 0.5, W + fw, H + fw);
+    const fk = (Math.max(W, H) * 0.045) / 80;   // frame border ~4.5% of the picture
+    const frame = this.add.nineslice(W / 2, H / 2, "frame", null, W / fk + 160, H / fk + 160, 80, 80, 80, 80).setScale(fk).setDepth(1e9 + 1).setAlpha(0);
     this.tweens.killTweensOf(this.ghost);
     this.tweens.add({ targets: [this.ghost, frame], alpha: 1, delay: REDUCED ? 0 : 500, duration: REDUCED ? 0 : 1100, ease: "Sine.easeInOut" });
     ui.finished(this, this.clock.base);
@@ -463,34 +474,15 @@ class Desk extends Phaser.Scene {
 
 const hitCtx = document.createElement("canvas").getContext("2d");
 const SHADOW_A = 0.45;
+const DESKS = {   // desk surface presets (the picker also allows any custom colour)
+  light: { title: "Light wood", kind: "wood", tint: 0xd2ad88 },
+  dark: { title: "Dark wood", kind: "wood", tint: 0x8c6448 },
+  pink: { title: "Pink", kind: "plain", color: "#efc6d0" },
+  mint: { title: "Mint", kind: "plain", color: "#c6e5d4" },
+  lavender: { title: "Lavender", kind: "plain", color: "#d9cef0" },
+  plain: { title: "Plain", kind: "plain", color: "#e9e1d4" },
+};
 
-// 1024px seamless light-wood planks (4 per tile, staggered joints, wavy grain, a few knots)
-function woodTile() {
-  const N = 1024, c = document.createElement("canvas");
-  c.width = c.height = N;
-  const g = c.getContext("2d"), r = rng(41), P = N / 4;
-  const tones = ["#d8b48b", "#d2ab80", "#dcba92", "#cfa77c"];
-  for (let k = 0; k < 4; k++) {
-    const y0 = k * P;
-    g.fillStyle = tones[k]; g.fillRect(0, y0, N, P);
-    for (let l = 0; l < 70; l++) {   // grain: periodic in x so the tile repeats without a seam
-      const y = y0 + r() * P, amp = 2 + r() * 6, f = 1 + Math.floor(r() * 3), ph = r() * 6.28;
-      g.strokeStyle = `rgba(${120 + r() * 30},${75 + r() * 20},${40},${0.05 + r() * 0.1})`; g.lineWidth = 0.6 + r() * 1.6;
-      g.beginPath();
-      for (let x = 0; x <= N; x += 8) g.lineTo(x, y + Math.sin((x / N) * Math.PI * 2 * f + ph) * amp);
-      g.stroke();
-    }
-    for (let n = 0; n < 2; n++) {   // knots
-      const kx = r() * N, ky = y0 + P * (0.3 + r() * 0.4);
-      for (let q = 5; q >= 1; q--) { g.strokeStyle = `rgba(110,65,30,${0.08 + q * 0.02})`; g.lineWidth = 1.2; g.beginPath(); g.ellipse(kx, ky, q * 7, q * 3, 0, 0, 7); g.stroke(); }
-    }
-    const jx = (k * 389 + 130) % N;   // plank end joint
-    g.fillStyle = "rgba(90,55,25,0.35)"; g.fillRect(jx, y0, 2, P);
-    g.fillStyle = "rgba(255,240,215,0.25)"; g.fillRect(0, y0 + 1, N, 2);   // light top edge
-    g.fillStyle = "rgba(80,48,20,0.4)"; g.fillRect(0, y0 + P - 2, N, 2);    // gap between planks
-  }
-  return c;
-}
 // soft white dot with a small cross glint, for snap sparkles
 function sparkDot() {
   const c = document.createElement("canvas");
@@ -524,16 +516,30 @@ const ui = {
     $("galleryBtn").onclick = () => this.openGallery();
     $("galClose").onclick = () => { $("gallery").hidden = true; };
     $("traysBtn").onclick = () => desk().setTrays(!desk().traysOpen);
-    for (const kind of ["music", "sfx"]) {
-      const b = $(`${kind}Btn`), show = () => { b.classList.toggle("off", !audio.on[kind]); b.setAttribute("aria-pressed", String(audio.on[kind])); };
-      b.onclick = () => { audio.unlock(); audio.set(kind, !audio.on[kind]); show(); };
-      show();
+    // Desk popover: desk surface, music track, sound effects
+    $("deskBtn").onclick = () => { $("settings").hidden = !$("settings").hidden; $("settings").style.top = `${document.querySelector(".bar").getBoundingClientRect().bottom + 10}px`; };
+    $("settingsClose").onclick = () => { $("settings").hidden = true; };
+    for (const [id, d] of Object.entries(DESKS)) {
+      const b = document.createElement("button");
+      b.className = "swatch"; b.dataset.desk = id; b.title = d.title; b.setAttribute("aria-label", d.title);
+      b.style.background = d.kind === "wood" ? `#${d.tint.toString(16)}` : d.color;
+      b.onclick = () => this.pickDesk({ id });
+      $("deskSwatches").append(b);
     }
+    $("deskColor").oninput = () => this.pickDesk({ id: "custom", color: $("deskColor").value });
+    for (const [id, label] of [...Object.entries(TRACKS).map(([k, t]) => [k, t.title]), ["off", "Off"]]) {
+      const b = document.createElement("button");
+      b.textContent = label; b.dataset.track = id;
+      b.onclick = () => { audio.unlock(); audio.setTrack(id); this.showSettings(); };
+      $("tracks").append(b);
+    }
+    $("sfxOn").onchange = () => { audio.unlock(); audio.setSfx($("sfxOn").checked); };
+    this.showSettings();
     // audio unlocks on the first touch/click/key (browser rule)
     for (const ev of ["pointerdown", "keydown"]) addEventListener(ev, () => audio.unlock(), { capture: true });
     addEventListener("keydown", (e) => {
       if (e.key !== "Escape") return;
-      for (const id of ["picker", "gallery", "preview", "warn"]) $(id).hidden = true;
+      for (const id of ["picker", "gallery", "preview", "warn", "settings"]) $(id).hidden = true;
       $("previewBtn").classList.remove("on");
     });
     this.setTimer(pref("timer") === "1");
@@ -553,6 +559,19 @@ const ui = {
     $("previewBtn").addEventListener("click", (e) => { if (this.skipClick) { this.skipClick = false; e.stopImmediatePropagation(); } }, true);
     document.addEventListener("visibilitychange", () => { desk()?.pause(document.hidden); audio.pause(document.hidden); });
     addEventListener("pagehide", () => desk()?.saveNow());
+  },
+  desk() {
+    let p = {};
+    try { p = JSON.parse(pref("desk") ?? "{}"); } catch {}
+    return p.id === "custom" && /^#[0-9a-f]{6}$/i.test(p.color ?? "") ? { kind: "plain", color: p.color, id: "custom" } : { ...(DESKS[p.id] ?? DESKS.light), id: DESKS[p.id] ? p.id : "light" };
+  },
+  pickDesk(p) { pref("desk", JSON.stringify(p)); desk()?.setDesk(this.desk()); this.showSettings(); },
+  showSettings() {
+    const d = this.desk();
+    for (const b of document.querySelectorAll(".swatch")) b.classList.toggle("on", b.dataset.desk === d.id);
+    if (d.id === "custom") $("deskColor").value = d.color;
+    for (const b of document.querySelectorAll("#tracks button")) b.classList.toggle("on", b.dataset.track === audio.track);
+    $("sfxOn").checked = audio.on.sfx;
   },
   setTimer(on) { $("timer").hidden = !on; $("timerToggle").textContent = on ? "Hide timer" : "Show timer"; },
   setPreview(on) {
@@ -603,7 +622,7 @@ const ui = {
     for (const pack of await lib.loadPacks()) {
       const left = pack.unlock - finished;
       const row = section(pack.title, left > 0 ? `finish ${left} more puzzle${left > 1 ? "s" : ""} to unlock` : "");
-      for (const img of pack.images) tile(row, `pack/${pack.id}/${img.id}`, `packs/${img.src}`, img.title, left > 0);
+      for (const img of pack.images) tile(row, `pack/${pack.id}/${img.id}`, `packs/${img.thumb ?? img.src}`, img.title, left > 0);
     }
   },
 
@@ -666,7 +685,7 @@ let resume = saved?.v === 1 && saved.image !== "test" && !saved.finished && !par
 let item = await lib.find(resume?.image ?? params.get("img") ?? DEFAULT_REF);
 if (!item) { resume = null; item = await lib.find(DEFAULT_REF); }   // e.g. a photo that was dropped
 const picture = await lib.picture(item, resume?.L ?? LONG);
-if (location.search) history.replaceState(null, "", location.pathname);   // URL options apply once; a reload resumes
+if (location.search) history.replaceState(null, "", location.pathname + (params.has("mute") ? "?mute" : ""));   // URL options apply once (a reload resumes); ?mute stays
 ui.galleryChanged(await lib.gallery());
 game = new Phaser.Game({
   type: Phaser.WEBGL,

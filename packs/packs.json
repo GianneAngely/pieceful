@@ -1,14 +1,114 @@
 {
-  "_help": "Add a pack: put its pictures in packs/<id>/ and add an entry here. unlock = finished puzzles needed (0 = open). game = optional {name, url}; url null shows 'coming soon'.",
+  "_help": "Add a pack: put its pictures in packs/<id>/ and add an entry here (thumb optional, 360x270). unlock = finished puzzles needed (0 = open). game = optional {name, url}; url null shows 'coming soon'.",
   "packs": [
     {
-      "id": "test",
-      "title": "Test pack",
+      "id": "cafe",
+      "title": "Cozy café",
       "unlock": 0,
       "images": [
-        { "id": "hills", "title": "Pink hills", "src": "test/hills.jpg" },
-        { "id": "night", "title": "Night sky", "src": "test/night.jpg" },
-        { "id": "stripes", "title": "Stripes and dots", "src": "test/stripes.jpg" }
+        {
+          "id": "storefront",
+          "title": "Pastel café",
+          "src": "cafe/storefront.webp",
+          "thumb": "cafe/storefront-thumb.webp"
+        },
+        {
+          "id": "counter",
+          "title": "Cake counter",
+          "src": "cafe/counter.webp",
+          "thumb": "cafe/counter-thumb.webp"
+        },
+        {
+          "id": "barista",
+          "title": "Cat barista",
+          "src": "cafe/barista.webp",
+          "thumb": "cafe/barista-thumb.webp"
+        },
+        {
+          "id": "rainy-window",
+          "title": "Rainy window",
+          "src": "cafe/rainy-window.webp",
+          "thumb": "cafe/rainy-window-thumb.webp"
+        },
+        {
+          "id": "bakery-shelf",
+          "title": "Bakery shelf",
+          "src": "cafe/bakery-shelf.webp",
+          "thumb": "cafe/bakery-shelf-thumb.webp"
+        },
+        {
+          "id": "terrace",
+          "title": "Café terrace",
+          "src": "cafe/terrace.webp",
+          "thumb": "cafe/terrace-thumb.webp"
+        },
+        {
+          "id": "pancakes",
+          "title": "Pancake breakfast",
+          "src": "cafe/pancakes.webp",
+          "thumb": "cafe/pancakes-thumb.webp"
+        },
+        {
+          "id": "night-cafe",
+          "title": "Night café",
+          "src": "cafe/night-cafe.webp",
+          "thumb": "cafe/night-cafe-thumb.webp"
+        }
+      ]
+    },
+    {
+      "id": "desk",
+      "title": "Desk life",
+      "unlock": 0,
+      "images": [
+        {
+          "id": "study-desk",
+          "title": "Sunny study desk",
+          "src": "desk/study-desk.webp",
+          "thumb": "desk/study-desk-thumb.webp"
+        },
+        {
+          "id": "craft-desk",
+          "title": "Craft desk",
+          "src": "desk/craft-desk.webp",
+          "thumb": "desk/craft-desk-thumb.webp"
+        },
+        {
+          "id": "book-cat",
+          "title": "Book stack cat",
+          "src": "desk/book-cat.webp",
+          "thumb": "desk/book-cat-thumb.webp"
+        },
+        {
+          "id": "sewing",
+          "title": "Sewing corner",
+          "src": "desk/sewing.webp",
+          "thumb": "desk/sewing-thumb.webp"
+        },
+        {
+          "id": "painting",
+          "title": "Painting corner",
+          "src": "desk/painting.webp",
+          "thumb": "desk/painting-thumb.webp"
+        },
+        {
+          "id": "night-desk",
+          "title": "Desk at night",
+          "src": "desk/night-desk.webp",
+          "thumb": "desk/night-desk-thumb.webp"
+        },
+        {
+          "id": "bookshelf",
+          "title": "Trinket shelf",
+          "src": "desk/bookshelf.webp",
+          "thumb": "desk/bookshelf-thumb.webp"
+        },
+        {
+          "id": "puzzle-desk",
+          "title": "Puzzle on the desk",
+          "src": "desk/puzzle-desk.webp",
+          "thumb": "desk/puzzle-desk-thumb.webp"
+        }
       ]
     },
     {
@@ -16,10 +116,46 @@
       "title": "From Angel's games",
       "unlock": 1,
       "images": [
-        { "id": "cake-tower", "title": "Cake Tower", "src": "games/cake-tower.jpg", "game": { "name": "Cake Tower", "url": "https://gianneangely.itch.io/cake-tower" } },
-        { "id": "claw-friends", "title": "Claw Friends", "src": "games/claw-friends.jpg", "game": { "name": "Claw Friends", "url": "https://gianneangely.itch.io/claw-friends" } },
-        { "id": "scaredy-bat", "title": "Scaredy Bat", "src": "games/scaredy-bat.jpg", "game": { "name": "Scaredy Bat", "url": null } },
-        { "id": "owl-stare", "title": "Owl Stare", "src": "games/owl-stare.jpg", "game": { "name": "Owl Stare", "url": null } }
+        {
+          "id": "cake-tower",
+          "title": "Cake Tower",
+          "src": "games/cake-tower.webp",
+          "game": {
+            "name": "Cake Tower",
+            "url": "https://gianneangely.itch.io/cake-tower"
+          },
+          "thumb": "games/cake-tower-thumb.webp"
+        },
+        {
+          "id": "claw-friends",
+          "title": "Claw Friends",
+          "src": "games/claw-friends.webp",
+          "game": {
+            "name": "Claw Friends",
+            "url": "https://gianneangely.itch.io/claw-friends"
+          },
+          "thumb": "games/claw-friends-thumb.webp"
+        },
+        {
+          "id": "scaredy-bat",
+          "title": "Scaredy Bat",
+          "src": "games/scaredy-bat.webp",
+          "game": {
+            "name": "Scaredy Bat",
+            "url": null
+          },
+          "thumb": "games/scaredy-bat-thumb.webp"
+        },
+        {
+          "id": "owl-stare",
+          "title": "Owl Stare",
+          "src": "games/owl-stare.webp",
+          "game": {
+            "name": "Owl Stare",
+            "url": "https://gianneangely.itch.io/owl-stare"
+          },
+          "thumb": "games/owl-stare-thumb.webp"
+        }
       ]
     }
   ]

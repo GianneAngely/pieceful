@@ -20,7 +20,7 @@ try {
   await t.send("Page.navigate", { url: t.url("_host.html") });
   check("game frame found (cross-origin)", await t.useFrame("127.0.0.1"));
   await t.ready();
-  check("game starts in the frame", (await t.ev("document.getElementById('info').textContent")).startsWith("Pink hills"));
+  check("game starts in the frame", (await t.ev("document.getElementById('info').textContent")).startsWith("Pastel café"));
   await t.ev("document.getElementById('count').value = '12'");
   await t.ev("document.getElementById('new').click()");
   await sleep(600);

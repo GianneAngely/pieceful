@@ -10,7 +10,7 @@ mkdirSync(out, { recursive: true });
 const root = args.find((a) => a.startsWith("--root="))?.slice(7);   // e.g. an older version unpacked with git archive
 const t = await launch({ ...(mobile ? { width: 390, height: 844 } : { width: 1280, height: 800 }), mobile, root });
 try {
-  await t.open("?n=48&seed=8&img=pack/test/hills&new");
+  await t.open("?n=48&seed=8&img=pack/cafe/storefront&new");
   const { cols } = await t.ev("pd.state()");
   const home = await t.ev(`(() => { const s = pd.scene, p = s.toScreen(s.puz.cw / 2, s.puz.ch / 2); return [p.x / pd.DPR, p.y / pd.DPR]; })()`);
   await t.drag(await t.ev("pd.at(0)"), home);

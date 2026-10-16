@@ -16,12 +16,10 @@
     background: radial-gradient(ellipse 70% 60% at 18% 8%, rgba(255,236,196,.28), rgba(255,236,196,0) 70%),
                 radial-gradient(ellipse 120% 100% at 50% 45%, rgba(40,20,5,0) 55%, rgba(40,20,5,.42) 100%); }
   .decor { position: fixed; pointer-events: none; filter: drop-shadow(3px 6px 4px rgba(50,28,10,.35)); }
-  #mug { right: -26px; bottom: -22px; width: clamp(90px, 12vw, 170px); }
-  #plant { right: -30px; top: 30%; width: clamp(80px, 10vw, 150px); }
-  #pencils { left: -18px; bottom: -14px; width: clamp(100px, 13vw, 190px); }
-  @media (max-width: 600px) { #plant { display: none; } #mug { width: 84px; } #pencils { width: 96px; }
-    .bar { gap: 5px; top: 8px; left: 8px; right: 8px; }
-    .bar button, .bar span { font-size: 12.5px; padding: 4px 9px; border-width: 2px; box-shadow: 0 2px 0 var(--edge); } }
+  #mug { right: -40px; bottom: -36px; width: clamp(110px, 13vw, 190px); transform: rotate(-8deg); }
+  #plant { right: -46px; top: 22%; width: clamp(100px, 12vw, 180px); }
+  #cat { left: -40px; bottom: -48px; width: clamp(140px, 17vw, 250px); transform: rotate(12deg); }
+  #pencils { left: -70px; top: 38%; width: clamp(100px, 11vw, 160px); transform: rotate(-20deg); }
 
   .bar { position: fixed; top: 10px; left: 10px; right: 10px; display: flex; gap: 7px; align-items: center; flex-wrap: wrap; }
   button, select { font: 600 14px "Fredoka", system-ui, sans-serif; color: var(--ink); cursor: pointer; }
@@ -69,36 +67,36 @@
   #galList figcaption { font-size: 13px; margin-top: 6px; }
   .game { display: inline-block; margin-top: 6px; font-size: 14px; color: #b83d62; font-weight: 600; }
   span.game { color: #a07858; font-weight: 500; }
+  .pop { position: fixed; left: 10px; top: 60px; width: min(300px, calc(100vw - 20px)); background: var(--cream); border: 3px solid var(--ink);
+    border-radius: 20px; padding: 12px 14px; box-shadow: 0 6px 0 rgba(122,74,46,.22), 0 18px 40px rgba(50,25,8,.35); display: grid; gap: 10px; }
+  .pop .head { display: flex; justify-content: space-between; align-items: center; }
+  .pop button { border: 2.5px solid var(--ink); border-radius: 999px; padding: 4px 12px; background: var(--cream); box-shadow: 0 3px 0 var(--edge);
+    transition: transform .12s ease, box-shadow .12s ease, background-color .12s ease; }
+  .swatches { display: flex; gap: 8px; flex-wrap: wrap; }
+  .pop .swatch { width: 34px; height: 34px; padding: 0; border-radius: 50%; }
+  .pop .swatch.on { box-shadow: 0 3px 0 var(--edge), 0 0 0 3px var(--pink); }
+  .tracks { display: flex; gap: 6px; flex-wrap: wrap; }
+  .pop .tracks button.on { background: #ffe08a; }
+  .custom { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 14px; }
+  .custom input[type=color] { width: 40px; height: 28px; border: 2px solid var(--ink); border-radius: 8px; padding: 0; background: none; }
   /* panels, cards and the polaroid pop in */
   @keyframes pop { from { opacity: 0; scale: .94; } to { opacity: 1; scale: 1; } }
-  .panel:not([hidden]), .card:not([hidden]), .polaroid:not([hidden]) { animation: pop .18s ease-out; }
+  .panel:not([hidden]), .card:not([hidden]), .polaroid:not([hidden]), .pop:not([hidden]) { animation: pop .18s ease-out; }
   @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+  @media (max-width: 600px) { #plant, #pencils { display: none; } #mug { width: 96px; } #cat { width: 130px; }
+    .bar { gap: 5px; top: 8px; left: 8px; right: 8px; }
+    .bar button, .bar span { font-size: 12.5px; padding: 4px 9px; border-width: 2px; box-shadow: 0 2px 0 var(--edge); } }
   [hidden] { display: none !important; }
 </style>
 </head>
 <body>
 <div id="game"></div>
 <div id="light"></div>
-<!-- placeholder desk props (simple shapes) until the Cake Tower style art -->
-<svg class="decor" id="mug" viewBox="0 0 120 120" aria-hidden="true">
-  <path d="M96 52 q20 0 20 18 t-20 18" fill="none" stroke="#7a4a2e" stroke-width="7"/>
-  <circle cx="58" cy="62" r="46" fill="#ff9db4" stroke="#7a4a2e" stroke-width="5"/>
-  <circle cx="58" cy="62" r="35" fill="#8a5a3a" stroke="#7a4a2e" stroke-width="4"/>
-  <ellipse cx="50" cy="55" rx="15" ry="9" fill="#c99a72" opacity=".7"/>
-</svg>
-<svg class="decor" id="plant" viewBox="0 0 120 120" aria-hidden="true">
-  <g stroke="#7a4a2e" stroke-width="4">
-    <ellipse cx="60" cy="24" rx="14" ry="26" fill="#a9d8c0"/><ellipse cx="60" cy="96" rx="14" ry="26" fill="#a9d8c0"/>
-    <ellipse cx="24" cy="60" rx="26" ry="14" fill="#8cc7a8"/><ellipse cx="96" cy="60" rx="26" ry="14" fill="#8cc7a8"/>
-    <circle cx="60" cy="60" r="20" fill="#d28a5c"/>
-  </g>
-</svg>
-<svg class="decor" id="pencils" viewBox="0 0 160 110" aria-hidden="true">
-  <g stroke="#7a4a2e" stroke-width="4" stroke-linejoin="round">
-    <g transform="rotate(-18 80 60)"><rect x="18" y="40" width="110" height="16" rx="3" fill="#ffe08a"/><path d="M128 40 l22 8 l-22 8z" fill="#f3d6b0"/><rect x="8" y="40" width="12" height="16" rx="3" fill="#ff9db4"/></g>
-    <g transform="rotate(-6 80 80)"><rect x="18" y="68" width="110" height="16" rx="3" fill="#b9c8f0"/><path d="M128 68 l22 8 l-22 8z" fill="#f3d6b0"/><rect x="8" y="68" width="12" height="16" rx="3" fill="#ff9db4"/></g>
-  </g>
-</svg>
+<!-- desk props (Flow art, Cake Tower style) -->
+<img class="decor" id="cat" src="assets/art/cat.webp" alt="">
+<img class="decor" id="mug" src="assets/art/mug.webp" alt="">
+<img class="decor" id="plant" src="assets/art/plant.webp" alt="">
+<img class="decor" id="pencils" src="assets/art/pencils.webp" alt="">
 <div class="bar">
   <button id="new">New puzzle</button>
   <button id="galleryBtn">Gallery</button>
@@ -106,10 +104,17 @@
   <button id="edges">Edges to tray</button>
   <button id="traysBtn" hidden>Trays</button>
   <button id="previewBtn" title="Tap: picture card. Hold (or hold Space): see-through picture on the board">Preview</button>
-  <button id="musicBtn" aria-label="Music">Music</button>
-  <button id="sfxBtn" aria-label="Sound effects">Sound</button>
+  <button id="deskBtn">Desk &amp; music</button>
   <button id="timerToggle">Show timer</button>
   <span id="timer" hidden>0:00</span>
+</div>
+<div class="pop" id="settings" hidden>
+  <div class="head"><b>Desk</b><button id="settingsClose" aria-label="Close">Close</button></div>
+  <div class="swatches" id="deskSwatches"></div>
+  <label class="custom">Custom colour <input type="color" id="deskColor" value="#e9e1d4"></label>
+  <b>Music</b>
+  <div class="tracks" id="tracks"></div>
+  <label class="custom"><input type="checkbox" id="sfxOn"> Sound effects</label>
 </div>
 <div class="polaroid" id="preview" hidden><img id="previewImg" alt="Puzzle picture"></div>
 <div class="card" id="done" hidden>

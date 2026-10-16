@@ -1,12 +1,16 @@
 // All sound is synthesized with Web Audio: no files, no licences.
 // SFX: pick-up tick, wooden click when pieces join, chime for a big join, finish arpeggio.
-// Music: an original lo-fi loop (Fmaj7 - Em7 - Dm7 - Cmaj7, 72 BPM, swung hats, soft keys, vinyl crackle).
+// Music: original synthesized tracks the player picks from (or Off): Café (lo-fi, 72 BPM), Rainy day (slower, rain),
+// Night owl (no drums, music-box melody).
 // Every voice takes (ctx, out, t) so the same code plays live and renders offline (renderPreview).
 
 // ?mute (used by every test tool): the game runs its audio graph but nothing reaches the speakers
 const MUTED = new URLSearchParams(location.search).has("mute");
-const BPM = 72, BEAT = 60 / BPM, BAR = BEAT * 4;
-const CHORDS = [[53, 57, 60, 64], [52, 55, 59, 62], [50, 53, 57, 60], [48, 52, 55, 59]];   // MIDI notes
+export const TRACKS = {   // chords are MIDI notes; drums 0..1; mel = chance of a melody note per beat
+  cafe: { title: "Café", bpm: 72, chords: [[53, 57, 60, 64], [52, 55, 59, 62], [50, 53, 57, 60], [48, 52, 55, 59]], drums: 1, cut: 1600, mel: 0.45, bed: "vinyl" },
+  rain: { title: "Rainy day", bpm: 64, chords: [[57, 60, 64, 67], [53, 57, 60, 64], [48, 52, 55, 59], [55, 59, 62, 64]], drums: 0.55, cut: 1300, mel: 0.35, bed: "rain" },
+  night: { title: "Night owl", bpm: 58, chords: [[50, 53, 57, 64], [46, 50, 53, 57], [43, 46, 50, 53], [45, 50, 52, 55]], drums: 0, cut: 1100, mel: 0.55, bed: "vinyl", box: true },
+};
 const hz = (m) => 440 * 2 ** ((m - 69) / 12);
 const noiseBufs = new WeakMap();
 
@@ -63,33 +67,39 @@ export const voices = {
   },
 };
 
-// One bar of music starting at t. `bar` picks the chord; `rnd` adds small melody variation.
-function musicBar(ctx, out, t, bar, rnd) {
-  const chord = CHORDS[bar % 4], swing = (i) => (i % 2 ? BEAT * 0.58 : 0) + Math.floor(i / 2) * BEAT;
+// One bar of track T starting at t. `bar` picks the chord; `rnd` adds small melody variation.
+function musicBar(ctx, out, t, bar, rnd, T) {
+  const BEAT = 60 / T.bpm, BAR = BEAT * 4, chord = T.chords[bar % 4], swing = (i) => (i % 2 ? BEAT * 0.58 : 0) + Math.floor(i / 2) * BEAT;
   const keys = ctx.createBiquadFilter();
-  keys.type = "lowpass"; keys.frequency.value = 1600; keys.connect(out);
-  for (const at of [0, BEAT * 1.58]) for (const m of chord) {   // soft keys on 1 and the swung "and" of 2
-    tone(ctx, keys, t + at + Math.random() * 0.015, hz(m), { peak: 0.07, attack: 0.012, decay: 2.2 });
+  keys.type = "lowpass"; keys.frequency.value = T.cut; keys.connect(out);
+  for (const at of T.drums ? [0, BEAT * 1.58] : [0]) for (const m of chord) {   // soft keys on 1 (and the swung "and" of 2)
+    tone(ctx, keys, t + at + Math.random() * 0.015, hz(m), { peak: 0.07, attack: 0.012, decay: T.drums ? 2.2 : BAR });
     tone(ctx, keys, t + at, hz(m), { type: "triangle", peak: 0.025, attack: 0.012, decay: 1.4, detune: 7 });
   }
   tone(ctx, out, t, hz(chord[0] - 24), { peak: 0.16, attack: 0.02, decay: BEAT * 1.6 });          // bass
   tone(ctx, out, t + BEAT * 2, hz(chord[0] - 24 + 7), { peak: 0.12, attack: 0.02, decay: BEAT * 1.4 });
-  for (const at of [0, BEAT * 2.58]) {                                                            // kick
-    const o = ctx.createOscillator(), g = env(ctx, out, t + at, 0.32, 0.003, 0.28);
-    o.frequency.setValueAtTime(115, t + at); o.frequency.exponentialRampToValueAtTime(45, t + at + 0.12);
-    o.connect(g); o.start(t + at); o.stop(t + at + 0.35);
+  if (T.drums) {
+    for (const at of [0, BEAT * 2.58]) {                                                          // kick
+      const o = ctx.createOscillator(), g = env(ctx, out, t + at, 0.32 * T.drums, 0.003, 0.28);
+      o.frequency.setValueAtTime(115, t + at); o.frequency.exponentialRampToValueAtTime(45, t + at + 0.12);
+      o.connect(g); o.start(t + at); o.stop(t + at + 0.35);
+    }
+    for (const at of [BEAT, BEAT * 3]) hiss(ctx, out, t + at, { freq: 1800, q: 0.8, peak: 0.14 * T.drums, attack: 0.002, decay: 0.16 });   // soft snare
+    for (let i = 0; i < 8; i++) hiss(ctx, out, t + swing(i), { type: "highpass", freq: 7000, peak: (i % 2 ? 0.012 : 0.02) * T.drums, decay: 0.03 });
   }
-  for (const at of [BEAT, BEAT * 3]) hiss(ctx, out, t + at, { freq: 1800, q: 0.8, peak: 0.14, attack: 0.002, decay: 0.16 });   // soft snare
-  for (let i = 0; i < 8; i++) hiss(ctx, out, t + swing(i), { type: "highpass", freq: 7000, peak: i % 2 ? 0.012 : 0.02, decay: 0.03 });
-  for (let b = 0; b < 4; b++) if (rnd() < 0.45) {                                                // a few melody notes from the chord
-    const m = chord[Math.floor(rnd() * 4)] + 12;
-    tone(ctx, keys, t + b * BEAT + (rnd() < 0.5 ? 0 : BEAT * 0.58), hz(m), { peak: 0.06, attack: 0.01, decay: 0.9 });
+  for (let b = 0; b < 4; b++) if (rnd() < T.mel) {                                               // a few melody notes from the chord
+    const m = chord[Math.floor(rnd() * 4)] + (T.box ? 24 : 12), at = t + b * BEAT + (rnd() < 0.5 ? 0 : BEAT * 0.5);
+    if (T.box) { tone(ctx, out, at, hz(m), { type: "triangle", peak: 0.045, attack: 0.003, decay: 1.2 }); tone(ctx, out, at, hz(m) * 2.76, { peak: 0.012, attack: 0.002, decay: 0.4 }); }
+    else tone(ctx, keys, at, hz(m), { peak: 0.06, attack: 0.01, decay: 0.9 });
   }
-  for (let k = 0; k < 6; k++) hiss(ctx, out, t + rnd() * BAR, { type: "highpass", freq: 3000, peak: 0.02 + rnd() * 0.03, decay: 0.004 });   // crackle
+  if (T.bed === "vinyl") for (let k = 0; k < 6; k++) hiss(ctx, out, t + rnd() * BAR, { type: "highpass", freq: 3000, peak: 0.02 + rnd() * 0.03, decay: 0.004 });   // crackle
+  else for (let k = 0; k < 10; k++) hiss(ctx, out, t + rnd() * BAR, { type: "bandpass", freq: 2500 + rnd() * 2500, q: 2, peak: 0.015 + rnd() * 0.02, decay: 0.012 });   // raindrops
 }
-function crackleBed(ctx, out) {   // quiet looping vinyl noise under the music
+function bed(ctx, out, kind) {   // quiet looping noise under the music: vinyl hiss, or a softer, brighter rain wash
   const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
-  s.buffer = noise(ctx); s.loop = true; f.type = "bandpass"; f.frequency.value = 1200; f.Q.value = 0.4; g.gain.value = 0.006;
+  s.buffer = noise(ctx); s.loop = true;
+  f.type = "bandpass"; f.frequency.value = kind === "rain" ? 2200 : 1200; f.Q.value = kind === "rain" ? 0.3 : 0.4;
+  g.gain.value = kind === "rain" ? 0.018 : 0.006;
   s.connect(f).connect(g).connect(out); s.start();
   return s;
 }
@@ -98,14 +108,15 @@ function chain(ctx) {   // master: warm lowpass; separate music and sfx levels
   warm.type = "lowpass"; warm.frequency.value = 5200;
   music.connect(warm); warm.connect(master); sfx.connect(master); master.connect(ctx.destination);
   master.gain.value = 0.9; music.gain.value = 0.8;
-  return { master, music, sfx };
+  return { master, warm, music, sfx };
 }
 function seeded(seed) { let a = seed; return () => ((a = (a * 1664525 + 1013904223) >>> 0) / 4294967296); }
 
 // ---- live player ----
 const pref = (k, v) => { try { if (v === undefined) return localStorage.getItem(`puzzledesk.${k}`); localStorage.setItem(`puzzledesk.${k}`, v); } catch {} };
+const savedTrack = pref("track") ?? (pref("music") === "0" ? "off" : "cafe");
 export const audio = {
-  ctx: null, on: { music: pref("music") !== "0", sfx: pref("sfx") !== "0" }, stats: { bars: 0, sfx: 0 },
+  ctx: null, track: TRACKS[savedTrack] || savedTrack === "off" ? savedTrack : "cafe", on: { sfx: pref("sfx") !== "0" }, stats: { bars: 0, sfx: 0 },
   // call from a user gesture (browsers keep audio locked until then)
   unlock() {
     if (!this.ctx) {
@@ -114,40 +125,52 @@ export const audio = {
       this.ctx = new AC();
       this.bus = chain(this.ctx);
       if (MUTED) this.bus.master.gain.value = 0;
-      this.bus.music.gain.value = this.on.music ? 0.8 : 0;
       this.bus.sfx.gain.value = this.on.sfx ? 1 : 0;
-      this.rnd = seeded(7); this.bar = 0; this.next = this.ctx.currentTime + 0.1;
-      crackleBed(this.ctx, this.bus.music);
+      this.rnd = seeded(7);
+      this.setTrack(this.track);
       setInterval(() => this.schedule(), 100);
     }
     if (this.ctx.state === "suspended" && !document.hidden) this.ctx.resume();
   },
   schedule() {
-    if (!this.ctx || this.ctx.state !== "running") return;
+    const T = TRACKS[this.track];
+    if (!this.ctx || this.ctx.state !== "running" || !T) return;
     if (this.next < this.ctx.currentTime) this.next = this.ctx.currentTime + 0.05;   // after a pause: no burst of late bars
     while (this.next < this.ctx.currentTime + 0.6) {
-      if (this.on.music) { musicBar(this.ctx, this.bus.music, this.next, this.bar, this.rnd); this.stats.bars++; }
-      this.bar++; this.next += BAR;
+      musicBar(this.ctx, this.bus.music, this.next, this.bar, this.rnd, T); this.stats.bars++;
+      this.bar++; this.next += (60 / T.bpm) * 4;
     }
+  },
+  // "cafe" | "rain" | "night" | "off"; fades the old one out, starts the new one on a fresh bar
+  setTrack(name) {
+    this.track = name; pref("track", name);
+    if (!this.ctx) return;
+    const old = this.bus.music, oldBed = this.bed, fresh = this.ctx.createGain();
+    old.gain.setTargetAtTime(0, this.ctx.currentTime, 0.25);
+    setTimeout(() => { old.disconnect(); oldBed?.stop(); }, 1500);
+    fresh.gain.value = 0.8; fresh.connect(this.bus.warm);
+    this.bus.music = fresh;
+    this.bed = TRACKS[name] ? bed(this.ctx, fresh, TRACKS[name].bed) : null;
+    this.bar = 0; this.next = this.ctx.currentTime + 0.4;
+  },
+  setSfx(on) {
+    this.on.sfx = on; pref("sfx", on ? "1" : "0");
+    if (this.ctx) this.bus.sfx.gain.setTargetAtTime(on ? 1 : 0, this.ctx.currentTime, 0.15);
   },
   play(name) {
     if (!this.ctx || !this.on.sfx || this.ctx.state !== "running") return;
     voices[name](this.ctx, this.bus.sfx, this.ctx.currentTime + 0.005);
     this.stats.sfx++;
   },
-  set(kind, on) {
-    this.on[kind] = on; pref(kind, on ? "1" : "0");
-    if (this.ctx) this.bus[kind].gain.setTargetAtTime(on ? (kind === "music" ? 0.8 : 1) : 0, this.ctx.currentTime, 0.15);
-  },
   pause(hidden) { if (!this.ctx) return; if (hidden) this.ctx.suspend(); else this.ctx.resume(); },
 };
 
 // ---- offline preview: N seconds of music with the SFX sprinkled in, as a WAV data URL ----
-export async function renderPreview(seconds = 24) {
-  const rate = 44100, ctx = new OfflineAudioContext(2, rate * seconds, rate), bus = chain(ctx), rnd = seeded(7);
-  crackleBed(ctx, bus.music);
-  for (let bar = 0, t = 0.1; t < seconds; bar++, t += BAR) musicBar(ctx, bus.music, t, bar, rnd);
-  for (const [name, t] of [["pick", 2], ["click", 2.6], ["pick", 4], ["click", 4.5], ["pick", 6], ["click", 6.4], ["chime", 6.5], ["finish", seconds - 6]]) voices[name](ctx, bus.sfx, t);
+export async function renderPreview(seconds = 24, track = "cafe", sfx = true) {
+  const rate = 44100, ctx = new OfflineAudioContext(2, rate * seconds, rate), bus = chain(ctx), rnd = seeded(7), T = TRACKS[track];
+  bed(ctx, bus.music, T.bed);
+  for (let bar = 0, t = 0.1; t < seconds; bar++, t += (60 / T.bpm) * 4) musicBar(ctx, bus.music, t, bar, rnd, T);
+  if (sfx) for (const [name, t] of [["pick", 2], ["click", 2.6], ["pick", 4], ["click", 4.5], ["pick", 6], ["click", 6.4], ["chime", 6.5], ["finish", seconds - 6]]) voices[name](ctx, bus.sfx, t);
   const buf = await ctx.startRendering();
   const n = buf.length, data = new DataView(new ArrayBuffer(44 + n * 4));
   const w = (o, s) => [...s].forEach((c, i) => data.setUint8(o + i, c.charCodeAt(0)));
