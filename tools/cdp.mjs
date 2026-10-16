@@ -7,11 +7,11 @@ import { serve } from "./serve.mjs";
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-export async function launch({ width, height, mobile, root }) {
+export async function launch({ width, height, mobile = false, root }) {
   const server = serve(0, root);
   const httpPort = await new Promise((r) => server.once("listening", () => r(server.address().port)));
   const port = 9300 + Math.floor(Math.random() * 500);
-  const chrome = spawn("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", ["--headless=new", "--hide-scrollbars",
+  const chrome = spawn("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", ["--headless=new", "--hide-scrollbars", "--mute-audio",   // never make sound on Angel's laptop
     "--disable-site-isolation-trials",   // keeps cross-origin iframes in this page's process so ev() can reach them
     `--remote-debugging-port=${port}`, `--user-data-dir=${mkdtempSync(join(tmpdir(), "pz-"))}`, "about:blank"], { stdio: "ignore" });
   let page;
@@ -46,7 +46,7 @@ export async function launch({ width, height, mobile, root }) {
       for (let i = 0; i < 100 && !ctxId; i++) { ctxId = contexts.findLast((c) => c.origin.includes(origin) && c.auxData?.isDefault)?.id; if (!ctxId) await sleep(100); }
       return !!ctxId;
     },
-    url: (path) => `http://localhost:${httpPort}/${path}`,
+    url: (path) => `http://localhost:${httpPort}/${path}${/^\?|index\.html\?|^$/.test(path) ? (path.includes("?") ? "&" : "?") + "mute" : ""}`,
     async open(path) { await send("Page.navigate", { url: t.url(path) }); await sleep(300); await t.ready(); },
     async ready() { for (let i = 0; i < 100 && !(await ev("!!window.pd?.scene?.board && !!document.getElementById('info').textContent")); i++) await sleep(100); await sleep(400); },
     async shot(file) { writeFileSync(file, Buffer.from((await send("Page.captureScreenshot", { format: "png" })).result.data, "base64")); },

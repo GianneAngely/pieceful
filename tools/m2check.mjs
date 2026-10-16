@@ -16,7 +16,7 @@ mkdirSync(out, { recursive: true });
 const server = serve(0);
 const httpPort = await new Promise((r) => server.once("listening", () => r(server.address().port)));
 const port = 9300 + Math.floor(Math.random() * 500);
-const chrome = spawn("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", ["--headless=new", "--hide-scrollbars",
+const chrome = spawn("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", ["--headless=new", "--hide-scrollbars", "--mute-audio",   // never make sound on Angel's laptop
   `--remote-debugging-port=${port}`, `--user-data-dir=${mkdtempSync(join(tmpdir(), "pz-"))}`, "about:blank"], { stdio: "ignore" });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const checks = {}, errors = [];
@@ -65,7 +65,7 @@ try {
   await send("Page.enable");
   await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: mobile ? 3 : 2, mobile });
   if (mobile) await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
-  await send("Page.navigate", { url: `http://localhost:${httpPort}/?n=${n}&seed=21` });
+  await send("Page.navigate", { url: `http://localhost:${httpPort}/?n=${n}&seed=21&mute` });
   await ready();
   await shot("1-start");
   const st0 = await ev("pd.state()");
@@ -140,7 +140,7 @@ try {
   await shot("5-resumed");
 
   // ?new starts over
-  await send("Page.navigate", { url: `http://localhost:${httpPort}/?new` });
+  await send("Page.navigate", { url: `http://localhost:${httpPort}/?new&mute` });
   await sleep(300);
   await ready();
   check("?new starts a fresh puzzle", !(await ev("pd.state().resumed")));

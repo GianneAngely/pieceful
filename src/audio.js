@@ -3,6 +3,8 @@
 // Music: an original lo-fi loop (Fmaj7 - Em7 - Dm7 - Cmaj7, 72 BPM, swung hats, soft keys, vinyl crackle).
 // Every voice takes (ctx, out, t) so the same code plays live and renders offline (renderPreview).
 
+// ?mute (used by every test tool): the game runs its audio graph but nothing reaches the speakers
+const MUTED = new URLSearchParams(location.search).has("mute");
 const BPM = 72, BEAT = 60 / BPM, BAR = BEAT * 4;
 const CHORDS = [[53, 57, 60, 64], [52, 55, 59, 62], [50, 53, 57, 60], [48, 52, 55, 59]];   // MIDI notes
 const hz = (m) => 440 * 2 ** ((m - 69) / 12);
@@ -111,6 +113,7 @@ export const audio = {
       if (!AC) return;
       this.ctx = new AC();
       this.bus = chain(this.ctx);
+      if (MUTED) this.bus.master.gain.value = 0;
       this.bus.music.gain.value = this.on.music ? 0.8 : 0;
       this.bus.sfx.gain.value = this.on.sfx ? 1 : 0;
       this.rnd = seeded(7); this.bar = 0; this.next = this.ctx.currentTime + 0.1;

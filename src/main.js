@@ -19,21 +19,37 @@ function makePuzzle(count, seed, img) {
   const W = img.width, H = img.height, L = Math.max(W, H);
   const { cols, rows } = gridFor(count, W, H);
   const puz = cut(W, H, cols, rows, seed);
+  const s = Math.min(puz.cw, puz.ch);
   const sw = Math.ceil(puz.cw + puz.pad * 2), sh = Math.ceil(puz.ch + puz.pad * 2);
   const atlas = document.createElement("canvas");
   atlas.width = cols * sw; atlas.height = rows * sh;
   const g = atlas.getContext("2d");
+  // soft drop shadows at half resolution (a quarter of the memory); sprites draw them at 2x
+  const shadow = document.createElement("canvas");
+  shadow.width = Math.ceil(atlas.width / 2); shadow.height = Math.ceil(atlas.height / 2);
+  const sg = shadow.getContext("2d"), FAR = 20000;
+  sg.shadowColor = "rgba(45,25,10,1)"; sg.shadowBlur = Math.max(2, s * 0.05); sg.shadowOffsetX = FAR;
+  const d = Math.min(6, Math.max(1, s * 0.025));   // bevel depth: thin like tanggle's emboss, capped so big pieces stay crisp
+  g.lineJoin = "round";
   for (const p of puz.pieces) {
     const ax = p.col * sw, ay = p.row * sh, ox = p.x - puz.pad, oy = p.y - puz.pad;
+    const path = new Path2D(); trace(path, p.outline, ox, oy);
     g.save(); g.translate(ax, ay);
-    g.beginPath(); trace(g, p.outline, ox, oy);
-    g.save(); g.clip(); g.drawImage(img, -ox, -oy); g.restore();
-    g.lineWidth = 2; g.strokeStyle = "rgba(255,255,255,0.35)"; g.stroke();
+    g.save(); g.clip(path); g.drawImage(img, -ox, -oy);
+    // cardboard bevel: light on the top-left inner edge, shade on the bottom-right (outline strokes shifted, clipped to the piece)
+    for (const [k, w, a] of [[1, 4, 0.1], [1, 2, 0.36]]) {
+      g.save(); g.translate(d * k, d * k); g.lineWidth = d * w; g.strokeStyle = `rgba(255,255,255,${a + 0.05})`; g.stroke(path); g.restore();
+      g.save(); g.translate(-d * k, -d * k); g.lineWidth = d * w; g.strokeStyle = `rgba(70,40,15,${a})`; g.stroke(path); g.restore();
+    }
     g.restore();
+    g.lineWidth = Math.max(1, s * 0.012); g.strokeStyle = "rgba(80,50,25,0.45)"; g.stroke(path);   // crisp cut line
+    g.restore();
+    sg.setTransform(0.5, 0, 0, 0.5, ax / 2 - FAR, ay / 2);   // drawn far left; only its shadow lands in the slot
+    sg.fill(path);
     p.frame = { x: ax, y: ay, w: sw, h: sh };
     p.path = new Path2D(); trace(p.path, p.outline, p.x, p.y);   // cell-local, for hit tests
   }
-  return { ...puz, W, H, L, img, atlas, seed, count };
+  return { ...puz, W, H, L, img, atlas, shadow, seed, count };
 }
 
 // Free table slots outside the build zone, shuffled. The table grows until every piece has a slot.
@@ -111,21 +127,30 @@ class Desk extends Phaser.Scene {
       });
     }
 
-    for (const key of ["atlas", "picture"]) if (this.textures.exists(key)) this.textures.remove(key);
-    const tex = this.textures.addCanvas("atlas", puz.atlas);
-    for (const p of puz.pieces) tex.add(p.i, 0, p.frame.x, p.frame.y, p.frame.w, p.frame.h);
+    for (const key of ["atlas", "shadow", "picture"]) if (this.textures.exists(key)) this.textures.remove(key);
+    const tex = this.textures.addCanvas("atlas", puz.atlas), stex = this.textures.addCanvas("shadow", puz.shadow);
+    for (const p of puz.pieces) {
+      tex.add(p.i, 0, p.frame.x, p.frame.y, p.frame.w, p.frame.h);
+      stex.add(p.i, 0, Math.floor(p.frame.x / 2), Math.floor(p.frame.y / 2), Math.floor(p.frame.w / 2), Math.floor(p.frame.h / 2));
+    }
     this.textures.addCanvas("picture", puz.img);
+    for (const [key, make] of [["wood", woodTile], ["spark", sparkDot]]) if (!this.textures.exists(key)) this.textures.addCanvas(key, make());
 
     this.drawDesk();
     this.shadowLayer = this.add.layer();
     this.pieceLayer = this.add.layer();
     this.shadows = []; this.sprites = [];
     for (const p of puz.pieces) {
-      this.shadows.push(this.shadowLayer.add(this.add.image(0, 0, "atlas", p.i).setOrigin(0).setTintFill(0x5a3a1e).setAlpha(0.3)));
+      this.shadows.push(this.shadowLayer.add(this.add.image(0, 0, "shadow", p.i).setOrigin(0).setScale(2).setAlpha(SHADOW_A)));
       this.sprites.push(this.pieceLayer.add(this.add.image(0, 0, "atlas", p.i).setOrigin(0)));
     }
     // see-through picture over the build zone while the preview is held
     this.ghost = this.add.image(0, 0, "picture").setOrigin(0).setAlpha(0).setDepth(1e9);
+    // little sparkles when pieces snap together
+    const ps = Math.min(puz.cw, puz.ch);
+    this.sparks = this.add.particles(0, 0, "spark", { emitting: false, lifespan: 520, speed: { min: ps * 0.6, max: ps * 1.6 }, scale: { start: (ps * 0.22) / 64, end: 0 },
+      alpha: { start: 0.95, end: 0 }, blendMode: "ADD" }).setDepth(1e9 + 2);
+    this.lift = null;
     this.top = 0;
     if (this.saved) {   // keep stacking order: bigger groups (usually the work in progress) lower, loose pieces on top
       const roots = [...new Set(puz.pieces.map((p) => find(b, p.i)))].sort((a, c) => group(b, c).length - group(b, a).length);
@@ -155,21 +180,33 @@ class Desk extends Phaser.Scene {
     if (!this.saved) this.saveSoon();
   }
 
-  // Neutral placeholder desk (final art waits on Angel's style pick): plank lines, build zone, trays.
+  // Desk until the Cake Tower style art exists: procedural wood planks, a paper sheet with washi tape for the build zone,
+  // and wooden trays. All drawn in code.
   drawDesk() {
-    const v = this.view, { W, H, pad } = this.puz, g = this.add.graphics();
-    const m = Math.max(W, H) * 2, plank = Math.max(W, H) / 6;
-    g.lineStyle(Math.max(2, plank * 0.012), 0x8a6142, 0.18);
-    for (let y = v.y0 - m; y < v.y1 + m; y += plank) g.lineBetween(v.x0 - m, y, v.x1 + m, y);
-    g.fillStyle(0xffffff, 0.12).fillRect(-pad / 2, -pad / 2, W + pad, H + pad);
-    g.lineStyle(4, 0xffffff, 0.35).strokeRect(-pad / 2, -pad / 2, W + pad, H + pad);
-    const s = Math.min(this.puz.cw, this.puz.ch), tg = this.add.graphics();
+    const v = this.view, { W, H, pad } = this.puz, L = Math.max(W, H), s = Math.min(this.puz.cw, this.puz.ch);
+    // wood tiles covering the view and the zoomed-out margin (a TileSprite would allocate a world-sized canvas)
+    const tw = L * 0.7, span = Math.max(v.x1 - v.x0, v.y1 - v.y0), cx = (v.x0 + v.x1) / 2, cy = (v.y0 + v.y1) / 2;
+    for (let y = Math.floor((cy - span) / tw) * tw; y < cy + span; y += tw)
+      for (let x = Math.floor((cx - span) / tw) * tw; x < cx + span; x += tw) this.add.image(x, y, "wood").setOrigin(0).setScale(tw / 1024);
+    // paper sheet under the build zone: soft layered shadow, sheet, tape on two corners
+    const g = this.add.graphics(), m = pad * 0.6;
+    for (let k = 6; k >= 1; k--) g.fillStyle(0x3c2410, 0.035).fillRoundedRect(-m - k * s * 0.02 + s * 0.03, -m - k * s * 0.02 + s * 0.05, W + 2 * m + k * s * 0.04, H + 2 * m + k * s * 0.04, s * 0.08);
+    g.fillStyle(0xfbf5ea, 1).fillRect(-m, -m, W + 2 * m, H + 2 * m);
+    g.lineStyle(Math.max(2, s * 0.02), 0xe9dcc6, 1).strokeRect(-m, -m, W + 2 * m, H + 2 * m);
+    const tape = (x, y, angle, color) => this.add.rectangle(x, y, L * 0.12, L * 0.035, color, 0.78).setAngle(angle);
+    tape(-m + L * 0.02, -m + L * 0.01, -38, 0xf6b7c8); tape(W + m - L * 0.02, H + m - L * 0.01, -38, 0xa9d8c0);
+    // wooden trays: rim, recessed floor, shade along the inner top-left
+    const tg = this.add.graphics(), r = pad * 0.45, rim = Math.max(4, pad * 0.18);
     this.trayArt = [tg];
     this.trays.forEach((t, k) => {
-      tg.fillStyle(0x8a6142, 0.35).fillRoundedRect(t.x0, t.y0, t.x1 - t.x0, t.y1 - t.y0, pad * 0.4);
-      tg.lineStyle(Math.max(3, pad * 0.08), 0x6e4a30, 0.6).strokeRoundedRect(t.x0, t.y0, t.x1 - t.x0, t.y1 - t.y0, pad * 0.4);
-      this.trayArt.push(this.add.text(t.x0 + pad * 0.3, t.y1 - pad * 0.25, k === 0 ? "Edges" : `Tray ${k + 1}`, { fontFamily: "system-ui, sans-serif", fontSize: `${Math.round(s * 0.28)}px`, color: "#fff6d8" })
-        .setOrigin(0, 1).setAlpha(0.8));
+      const w = t.x1 - t.x0, h = t.y1 - t.y0;
+      for (let q = 4; q >= 1; q--) tg.fillStyle(0x3c2410, 0.06).fillRoundedRect(t.x0 - q * rim * 0.3 + rim * 0.3, t.y0 - q * rim * 0.3 + rim * 0.6, w + q * rim * 0.6, h + q * rim * 0.6, r);
+      tg.fillStyle(0xa47148, 1).fillRoundedRect(t.x0, t.y0, w, h, r);
+      tg.fillStyle(0x7d5233, 1).fillRoundedRect(t.x0 + rim, t.y0 + rim, w - 2 * rim, h - 2 * rim, r * 0.7);
+      tg.fillStyle(0x4a2c14, 0.25).fillRect(t.x0 + rim, t.y0 + rim, w - 2 * rim, rim * 0.8).fillRect(t.x0 + rim, t.y0 + rim, rim * 0.8, h - 2 * rim);
+      tg.lineStyle(Math.max(2, rim * 0.25), 0xd8a878, 0.7).strokeRoundedRect(t.x0 + rim * 0.15, t.y0 + rim * 0.15, w - rim * 0.3, h - rim * 0.3, r);
+      this.trayArt.push(this.add.text(t.x0 + rim * 1.6, t.y1 - rim * 1.3, k === 0 ? "Edges" : `Tray ${k + 1}`, { fontFamily: "Fredoka, system-ui, sans-serif", fontStyle: "600", fontSize: `${Math.round(s * 0.28)}px`, color: "#f3dcc0" })
+        .setOrigin(0, 1).setAlpha(0.85));
     });
   }
 
@@ -204,15 +241,32 @@ class Desk extends Phaser.Scene {
   }
 
   // ---- pieces ----
+  // A lifted group draws a little bigger around the pointer, with a larger, softer shadow (this.lift.k = scale, .h = height 0..1).
   sync(i) {
-    const { pad } = this.puz, z = this.cameras.main.zoom;
-    const lift = this.drag && find(this.board, this.drag.i) === find(this.board, i);
-    const off = ((lift ? 9 : 3) * DPR) / z;
-    for (const k of group(this.board, i)) {
-      const x = this.board.x[k] - pad, y = this.board.y[k] - pad;
-      this.sprites[k].setPosition(x, y);
-      this.shadows[k].setPosition(x + off * 0.6, y + off);
+    const { pad } = this.puz, z = this.cameras.main.zoom, b = this.board;
+    for (const m of group(b, i)) {
+      const L = this.lift?.set.has(m) ? this.lift : null, k = L ? L.k : 1, h = L ? L.h : 0;   // only the pieces that were picked up
+      const off = ((3 + 11 * h) * DPR) / z;
+      let x = b.x[m] - pad, y = b.y[m] - pad;
+      if (L) { x = L.ax + (x - L.ax) * k; y = L.ay + (y - L.ay) * k; }
+      this.sprites[m].setPosition(x, y).setScale(k);
+      this.shadows[m].setPosition(x + off * 0.5, y + off).setScale(2 * k * (1 + 0.03 * h)).setAlpha(this.finished ? 0.18 : SHADOW_A - 0.12 * h);
     }
+  }
+  endLift() {
+    const L = this.lift;
+    if (!L) return;
+    this.tweens.killTweensOf(L);
+    this.lift = null;
+    this.sync(L.i);
+  }
+  // tween the lift of piece i's group to scale k / height h; then optional chained step
+  liftTo(k, h, ms, ease = "Sine.easeOut", then) {
+    const L = this.lift;
+    if (!L) return;
+    this.tweens.killTweensOf(L);
+    this.tweens.add({ targets: L, k, h, duration: REDUCED ? 0 : ms, ease, onUpdate: () => this.sync(L.i),
+      onComplete: () => { if (then) then(); else if (this.lift === L && L.k === 1 && L.h === 0) { this.lift = null; this.sync(L.i); } } });
   }
   syncAll() {
     const seen = new Set();
@@ -241,8 +295,8 @@ class Desk extends Phaser.Scene {
     for (const o of this.trayArt) o.setVisible(open);
     for (const t of this.trays) for (const i of t.list) { this.sprites[i].setVisible(open); this.shadows[i].setVisible(open); }
     this.view = open ? this.views.open : this.views.closed;
+    ui.traysChanged(this);   // first: the label width can change how many rows the HUD wraps to
     this.fit(animate);
-    ui.traysChanged(this);
   }
 
   // ---- trays: loose pieces dropped in a tray line up in its grid; groups just rest there ----
@@ -299,7 +353,10 @@ class Desk extends Phaser.Scene {
     if (i >= 0) {
       this.drag = { i, x: w.x, y: w.y, id: p.id };
       this.leaveTray(i);
-      this.raise(i); this.sync(i);
+      this.raise(i);
+      this.endLift();
+      this.lift = { i, set: new Set(group(this.board, i)), k: 1, h: 0, ax: w.x, ay: w.y };
+      this.liftTo(1.04, 1, 110);
       audio.play("pick");
       if (!this.started) { this.started = true; this.clock.since = performance.now(); }
     } else {
@@ -320,6 +377,7 @@ class Desk extends Phaser.Scene {
       const w = this.toWorld(p.x, p.y);
       moveGroup(this.board, this.drag.i, w.x - this.drag.x, w.y - this.drag.y);
       this.drag.x = w.x; this.drag.y = w.y;
+      if (this.lift) { this.lift.ax = w.x; this.lift.ay = w.y; }
       this.sync(this.drag.i);
     } else if (this.pan && p.id === this.pan.id) {
       cam.scrollX = this.pan.sx - (p.x - this.pan.x) / cam.zoom;
@@ -336,13 +394,19 @@ class Desk extends Phaser.Scene {
     this.drag = null;
     const tol = Math.min(s * 0.3, (24 * DPR) / this.cameras.main.zoom);   // ~24 screen px, never more than 30% of a piece
     const joined = snap(this.board, i, tol);
+    const L = this.lift, cx = this.board.x[i] + this.puz.cw / 2, cy = this.board.y[i] + this.puz.ch / 2;
+    if (L) { L.ax = cx; L.ay = cy; }
     if (joined) {
       for (const k of group(this.board, i)) this.leaveTray(k);          // a tray piece that got joined leaves its tray
       this.raise(i);
+      // set down, then a small pop and sparkles at the joint
+      this.liftTo(1, 0, 70, "Sine.easeIn", () => this.liftTo(1.03, 0.1, 80, "Sine.easeOut", () => this.liftTo(1, 0, 160, "Back.easeOut")));
+      if (!REDUCED) this.sparks.explode(joined >= 6 ? 16 : 9, cx, cy);
       if (!done(this.board)) audio.play(joined >= Math.max(6, this.puz.pieces.length * 0.1) ? "chime" : "click");
-    } else if (group(this.board, i).length === 1) {
-      const k = this.trayAt(i);
-      if (k >= 0) { this.trays[k].list.push(i); this.layoutTray(k); }
+    } else {
+      this.liftTo(1, 0, 150);
+      const k = group(this.board, i).length === 1 ? this.trayAt(i) : -1;
+      if (k >= 0) { this.endLift(); this.trays[k].list.push(i); this.layoutTray(k); }
     }
     this.sync(i);
     window.pdEvents?.push({ t: "drop", i, joined });
@@ -398,6 +462,45 @@ class Desk extends Phaser.Scene {
 }
 
 const hitCtx = document.createElement("canvas").getContext("2d");
+const SHADOW_A = 0.45;
+
+// 1024px seamless light-wood planks (4 per tile, staggered joints, wavy grain, a few knots)
+function woodTile() {
+  const N = 1024, c = document.createElement("canvas");
+  c.width = c.height = N;
+  const g = c.getContext("2d"), r = rng(41), P = N / 4;
+  const tones = ["#d8b48b", "#d2ab80", "#dcba92", "#cfa77c"];
+  for (let k = 0; k < 4; k++) {
+    const y0 = k * P;
+    g.fillStyle = tones[k]; g.fillRect(0, y0, N, P);
+    for (let l = 0; l < 70; l++) {   // grain: periodic in x so the tile repeats without a seam
+      const y = y0 + r() * P, amp = 2 + r() * 6, f = 1 + Math.floor(r() * 3), ph = r() * 6.28;
+      g.strokeStyle = `rgba(${120 + r() * 30},${75 + r() * 20},${40},${0.05 + r() * 0.1})`; g.lineWidth = 0.6 + r() * 1.6;
+      g.beginPath();
+      for (let x = 0; x <= N; x += 8) g.lineTo(x, y + Math.sin((x / N) * Math.PI * 2 * f + ph) * amp);
+      g.stroke();
+    }
+    for (let n = 0; n < 2; n++) {   // knots
+      const kx = r() * N, ky = y0 + P * (0.3 + r() * 0.4);
+      for (let q = 5; q >= 1; q--) { g.strokeStyle = `rgba(110,65,30,${0.08 + q * 0.02})`; g.lineWidth = 1.2; g.beginPath(); g.ellipse(kx, ky, q * 7, q * 3, 0, 0, 7); g.stroke(); }
+    }
+    const jx = (k * 389 + 130) % N;   // plank end joint
+    g.fillStyle = "rgba(90,55,25,0.35)"; g.fillRect(jx, y0, 2, P);
+    g.fillStyle = "rgba(255,240,215,0.25)"; g.fillRect(0, y0 + 1, N, 2);   // light top edge
+    g.fillStyle = "rgba(80,48,20,0.4)"; g.fillRect(0, y0 + P - 2, N, 2);    // gap between planks
+  }
+  return c;
+}
+// soft white dot with a small cross glint, for snap sparkles
+function sparkDot() {
+  const c = document.createElement("canvas");
+  c.width = c.height = 64;
+  const g = c.getContext("2d"), rad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  rad.addColorStop(0, "rgba(255,255,240,1)"); rad.addColorStop(0.35, "rgba(255,240,200,0.6)"); rad.addColorStop(1, "rgba(255,240,200,0)");
+  g.fillStyle = rad; g.fillRect(0, 0, 64, 64);
+  g.fillStyle = "rgba(255,255,255,0.9)"; g.fillRect(30, 4, 4, 56); g.fillRect(4, 30, 56, 4);
+  return c;
+}
 const pref = (k, v) => { try { if (v === undefined) return localStorage.getItem(`puzzledesk.${k}`); localStorage.setItem(`puzzledesk.${k}`, v); } catch {} };
 
 // ---- DOM UI (stationery look waits on the art style) ----
@@ -568,7 +671,7 @@ ui.galleryChanged(await lib.gallery());
 game = new Phaser.Game({
   type: Phaser.WEBGL,
   parent: "game",
-  backgroundColor: "#c9a27a",
+  backgroundColor: "#b98e64",
   banner: false,
   scale: { mode: Phaser.Scale.NONE, width: innerWidth * DPR, height: innerHeight * DPR, zoom: 1 / DPR },
 });

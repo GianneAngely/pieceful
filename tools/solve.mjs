@@ -21,7 +21,7 @@ mkdirSync(out, { recursive: true });
 const server = serve(0);
 const httpPort = await new Promise((r) => server.once("listening", () => r(server.address().port)));
 const port = 9300 + Math.floor(Math.random() * 500);
-const chrome = spawn("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", ["--headless=new", "--hide-scrollbars",
+const chrome = spawn("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", ["--headless=new", "--hide-scrollbars", "--mute-audio",   // never make sound on Angel's laptop
   `--remote-debugging-port=${port}`, `--user-data-dir=${mkdtempSync(join(tmpdir(), "pz-"))}`, "about:blank"], { stdio: "ignore" });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const result = { count: Number(count), size, mobile, errors: [] };
@@ -48,7 +48,7 @@ try {
   await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: mobile ? 3 : 2, mobile });
   if (mobile) await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
   if (flag("cpu")) await send("Emulation.setCPUThrottlingRate", { rate: Number(flag("cpu")) });   // --cpu=4: a slower phone CPU (GPU not throttled)
-  await send("Page.navigate", { url: `http://localhost:${httpPort}/?n=${count}&seed=${seed}` });
+  await send("Page.navigate", { url: `http://localhost:${httpPort}/?n=${count}&seed=${seed}&mute` });
   for (let i = 0; i < 100 && !(await ev("!!window.pd?.scene?.board")); i++) await sleep(100);
   await sleep(500);
   const tag = `${count}-${mobile ? "phone" : "desktop"}`;

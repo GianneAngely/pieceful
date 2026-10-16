@@ -11,7 +11,7 @@ mkdirSync(out, { recursive: true });
 // the itch-like host page lives next to the unzipped files but is not part of the zip
 writeFileSync(join(dir, "_host.html"), `<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>html,body{margin:0;height:100%;background:#222}iframe{border:0;width:100%;height:100%;display:block}</style>
-<iframe src="http://127.0.0.1:${"PORT"}/index.html" allow="autoplay; fullscreen"></iframe>`);
+<iframe src="http://127.0.0.1:${"PORT"}/index.html?mute" allow="autoplay; fullscreen"></iframe>`);
 const checks = {};
 const check = (name, ok, detail = "") => { checks[name] = ok ? "ok" : `FAIL ${detail}`; };
 const t = await launch({ width, height, mobile, root: resolve(dir) });

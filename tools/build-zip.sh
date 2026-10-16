@@ -4,7 +4,7 @@
 set -e
 cd "$(dirname "$0")/.."
 rm -rf dist && mkdir -p dist itch
-cp -R index.html src lib packs dist/
+cp -R index.html src lib packs assets dist/
 find dist -name .DS_Store -delete
 rm -f itch/puzzle-desk-web.zip
 (cd dist && zip -qr -X ../itch/puzzle-desk-web.zip .)

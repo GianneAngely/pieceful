@@ -4,54 +4,101 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Puzzle Desk</title>
+<link rel="stylesheet" href="assets/fonts/fredoka.css">
 <style>
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #c9a27a; font-family: system-ui, sans-serif; color: #4a3423;
+  /* Cake Tower look: cream stationery, warm brown ink outlines, Fredoka. Buttons sit on a hard drop edge and press down. */
+  :root { --ink: #7a4a2e; --cream: #fff8ee; --pink: #ff9db4; --edge: rgba(122,74,46,.35); }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #b98e64; font-family: "Fredoka", system-ui, sans-serif; color: var(--ink);
     touch-action: none; user-select: none; -webkit-user-select: none; }
   #game { position: fixed; inset: 0; }
-  .bar { position: fixed; top: 10px; left: 10px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
-  .bar select, .bar button, .card button { font: inherit; font-size: 14px; border: 0; border-radius: 4px; padding: 7px 10px;
-    background: #fff6d8; color: #4a3423; box-shadow: 0 2px 0 rgba(74,52,35,.25); cursor: pointer; }
-  .bar span { background: rgba(255,246,216,.85); border-radius: 4px; padding: 6px 9px; font-size: 14px; }
-  .card { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); background: #fff8ee; padding: 18px 22px; border-radius: 6px;
-    box-shadow: 0 6px 18px rgba(74,52,35,.35); text-align: center; max-width: 80vw; }
-  .card h2 { margin: 0 0 6px; font-size: 22px; }
-  .card p { margin: 0 0 12px; }
-  #done { top: auto; bottom: 18px; transform: translateX(-50%); }
+  /* lamp light from the top-left and a soft vignette, over the desk, under the UI */
+  #light { position: fixed; inset: 0; pointer-events: none;
+    background: radial-gradient(ellipse 70% 60% at 18% 8%, rgba(255,236,196,.28), rgba(255,236,196,0) 70%),
+                radial-gradient(ellipse 120% 100% at 50% 45%, rgba(40,20,5,0) 55%, rgba(40,20,5,.42) 100%); }
+  .decor { position: fixed; pointer-events: none; filter: drop-shadow(3px 6px 4px rgba(50,28,10,.35)); }
+  #mug { right: -26px; bottom: -22px; width: clamp(90px, 12vw, 170px); }
+  #plant { right: -30px; top: 30%; width: clamp(80px, 10vw, 150px); }
+  #pencils { left: -18px; bottom: -14px; width: clamp(100px, 13vw, 190px); }
+  @media (max-width: 600px) { #plant { display: none; } #mug { width: 84px; } #pencils { width: 96px; }
+    .bar { gap: 5px; top: 8px; left: 8px; right: 8px; }
+    .bar button, .bar span { font-size: 12.5px; padding: 4px 9px; border-width: 2px; box-shadow: 0 2px 0 var(--edge); } }
+
+  .bar { position: fixed; top: 10px; left: 10px; right: 10px; display: flex; gap: 7px; align-items: center; flex-wrap: wrap; }
+  button, select { font: 600 14px "Fredoka", system-ui, sans-serif; color: var(--ink); cursor: pointer; }
+  .bar button, .bar span, .card button, .panel button, .panel select {
+    border: 2.5px solid var(--ink); border-radius: 999px; padding: 6px 14px; background: var(--cream);
+    box-shadow: 0 3px 0 var(--edge); transition: transform .12s ease, box-shadow .12s ease, background-color .12s ease; }
+  .bar span { cursor: default; background: rgba(255,248,238,.92); padding: 5px 12px; font-weight: 600; }
+  button:hover:not(:disabled) { background: #fff; transform: translateY(-1px); box-shadow: 0 4px 0 var(--edge); }
+  button:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 1px 0 var(--edge); }
+  button:focus-visible, select:focus-visible { outline: 3px solid var(--pink); outline-offset: 2px; }
   .bar button.on { background: #ffe08a; }
   .bar button.off { opacity: .55; text-decoration: line-through; }
+  .card { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); background: var(--cream); padding: 18px 26px; border-radius: 22px;
+    border: 3px solid var(--ink); box-shadow: 0 6px 0 rgba(122,74,46,.22), 0 18px 40px rgba(50,25,8,.35); text-align: center; max-width: 80vw; }
+  .card h2 { margin: 0 0 6px; font-size: 26px; color: #c2476a; -webkit-text-stroke: 1px var(--ink); }
+  .card p { margin: 0 0 12px; }
+  #done { top: auto; bottom: 18px; transform: translateX(-50%); }
+  #again, .panel .go { background: var(--pink); }
   .polaroid { position: fixed; right: 14px; top: 60px; width: min(240px, 42vw); background: #fffdf7; padding: 8px 8px 26px;
-    box-shadow: 0 6px 16px rgba(74,52,35,.35); transform: rotate(2deg); cursor: pointer; }
+    box-shadow: 0 10px 22px rgba(50,25,8,.4); transform: rotate(2deg); cursor: pointer; transition: transform .15s ease; }
+  .polaroid:hover { transform: rotate(0.5deg) scale(1.02); }
   .polaroid img { display: block; width: 100%; }
-  .panel { position: fixed; inset: 12px; max-width: 760px; margin: 0 auto; background: #fff8ee; border-radius: 8px;
-    box-shadow: 0 8px 24px rgba(74,52,35,.4); display: flex; flex-direction: column; overflow: hidden; }
-  .panel .head, .panel .foot { display: flex; gap: 8px; align-items: center; padding: 10px 14px; }
-  .panel .head { justify-content: space-between; border-bottom: 1px solid #ecdcc4; }
-  .panel .foot { border-top: 1px solid #ecdcc4; flex-wrap: wrap; }
-  .panel h2 { margin: 0; font-size: 20px; }
-  .panel h3 { margin: 14px 0 6px; font-size: 15px; }
-  .panel h3 small { font-weight: normal; color: #8a6a50; }
-  .panel button, .panel select { font: inherit; font-size: 14px; border: 0; border-radius: 4px; padding: 8px 12px; background: #fff0c4;
-    color: #4a3423; box-shadow: 0 2px 0 rgba(74,52,35,.25); cursor: pointer; }
-  .panel .go { background: #ffd66e; font-weight: 600; margin-left: auto; }
-  #pickList, #galList { overflow-y: auto; padding: 0 14px 14px; flex: 1; }
-  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; }
-  .panel .tile { padding: 6px; display: flex; flex-direction: column; gap: 4px; background: #fffdf7; text-align: left; }
-  .tile img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; display: block; }
+  .panel { position: fixed; inset: 12px; max-width: 760px; margin: 0 auto; background: var(--cream); border-radius: 24px; border: 3px solid var(--ink);
+    box-shadow: 0 7px 0 rgba(122,74,46,.22), 0 24px 60px rgba(50,25,8,.45); display: flex; flex-direction: column; overflow: hidden; }
+  .panel .head, .panel .foot { display: flex; gap: 8px; align-items: center; padding: 12px 16px; }
+  .panel .head { justify-content: space-between; border-bottom: 2px dashed #e7d3b8; }
+  .panel .foot { border-top: 2px dashed #e7d3b8; flex-wrap: wrap; }
+  .panel h2 { margin: 0; font-size: 24px; font-weight: 700; }
+  .panel h3 { margin: 16px 0 8px; font-size: 16px; }
+  .panel h3 small { font-weight: 500; color: #a07858; }
+  .panel .go { margin-left: auto; }
+  #pickList, #galList { overflow-y: auto; padding: 0 16px 16px; flex: 1; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 12px; }
+  .panel .tile { padding: 6px; display: flex; flex-direction: column; gap: 4px; background: #fffdf7; text-align: left; border-radius: 14px; border-width: 2px; }
+  .panel .tile:hover:not(:disabled) { transform: translateY(-3px) rotate(-0.6deg); box-shadow: 0 6px 0 var(--edge); }
+  .tile img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; display: block; border-radius: 9px; }
   .tile span { font-size: 13px; }
-  .panel .tile.sel { outline: 3px solid #e8a33b; }
+  .panel .tile.sel { background: #ffe9ef; box-shadow: 0 3px 0 var(--edge), 0 0 0 3px var(--pink); }
   .panel .tile:disabled { opacity: .45; cursor: default; }
-  #galList { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 14px; padding-top: 14px; align-content: start; }
-  #galList figure { margin: 0; background: #fffdf7; padding: 8px 8px 10px; box-shadow: 0 3px 8px rgba(74,52,35,.25); }
+  #galList { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 16px; padding-top: 16px; align-content: start; }
+  #galList figure { margin: 0; background: #fffdf7; padding: 8px 8px 10px; box-shadow: 0 6px 14px rgba(50,25,8,.25); transition: transform .15s ease; }
   #galList figure:nth-child(odd) { transform: rotate(-1.2deg); } #galList figure:nth-child(even) { transform: rotate(1deg); }
+  #galList figure:hover { transform: rotate(0deg) scale(1.03); }
   #galList img { width: 100%; display: block; }
   #galList figcaption { font-size: 13px; margin-top: 6px; }
   .game { display: inline-block; margin-top: 6px; font-size: 14px; color: #b83d62; font-weight: 600; }
-  span.game { color: #8a6a50; font-weight: normal; }
+  span.game { color: #a07858; font-weight: 500; }
+  /* panels, cards and the polaroid pop in */
+  @keyframes pop { from { opacity: 0; scale: .94; } to { opacity: 1; scale: 1; } }
+  .panel:not([hidden]), .card:not([hidden]), .polaroid:not([hidden]) { animation: pop .18s ease-out; }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
   [hidden] { display: none !important; }
 </style>
 </head>
 <body>
 <div id="game"></div>
+<div id="light"></div>
+<!-- placeholder desk props (simple shapes) until the Cake Tower style art -->
+<svg class="decor" id="mug" viewBox="0 0 120 120" aria-hidden="true">
+  <path d="M96 52 q20 0 20 18 t-20 18" fill="none" stroke="#7a4a2e" stroke-width="7"/>
+  <circle cx="58" cy="62" r="46" fill="#ff9db4" stroke="#7a4a2e" stroke-width="5"/>
+  <circle cx="58" cy="62" r="35" fill="#8a5a3a" stroke="#7a4a2e" stroke-width="4"/>
+  <ellipse cx="50" cy="55" rx="15" ry="9" fill="#c99a72" opacity=".7"/>
+</svg>
+<svg class="decor" id="plant" viewBox="0 0 120 120" aria-hidden="true">
+  <g stroke="#7a4a2e" stroke-width="4">
+    <ellipse cx="60" cy="24" rx="14" ry="26" fill="#a9d8c0"/><ellipse cx="60" cy="96" rx="14" ry="26" fill="#a9d8c0"/>
+    <ellipse cx="24" cy="60" rx="26" ry="14" fill="#8cc7a8"/><ellipse cx="96" cy="60" rx="26" ry="14" fill="#8cc7a8"/>
+    <circle cx="60" cy="60" r="20" fill="#d28a5c"/>
+  </g>
+</svg>
+<svg class="decor" id="pencils" viewBox="0 0 160 110" aria-hidden="true">
+  <g stroke="#7a4a2e" stroke-width="4" stroke-linejoin="round">
+    <g transform="rotate(-18 80 60)"><rect x="18" y="40" width="110" height="16" rx="3" fill="#ffe08a"/><path d="M128 40 l22 8 l-22 8z" fill="#f3d6b0"/><rect x="8" y="40" width="12" height="16" rx="3" fill="#ff9db4"/></g>
+    <g transform="rotate(-6 80 80)"><rect x="18" y="68" width="110" height="16" rx="3" fill="#b9c8f0"/><path d="M128 68 l22 8 l-22 8z" fill="#f3d6b0"/><rect x="8" y="68" width="12" height="16" rx="3" fill="#ff9db4"/></g>
+  </g>
+</svg>
 <div class="bar">
   <button id="new">New puzzle</button>
   <button id="galleryBtn">Gallery</button>
