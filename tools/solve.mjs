@@ -1,0 +1,126 @@
+// Solve a puzzle in headless Chrome with real CDP mouse or touch drags, then screenshot.
+// node tools/solve.mjs <pieces> <W>x<H> <outDir> [--mobile] [--seed=N] [--jitter=px] [--extra]
+//   --mobile  touch events, DPR 3, phone UA metrics; --extra also checks pan and pinch zoom
+// Every piece is picked at its cell centre and dropped next to its solved neighbours, `jitter` CSS px off
+// (default 4), so the snap has to pull it in. Prints the state and frame-rate samples as JSON.
+import { spawn } from "node:child_process";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { serve } from "./serve.mjs";
+
+const args = process.argv.slice(2), flags = args.filter((a) => a.startsWith("--")), pos = args.filter((a) => !a.startsWith("--"));
+const flag = (n) => flags.find((f) => f.startsWith(`--${n}`))?.split("=")[1] ?? flags.includes(`--${n}`);
+const [count = "12", size = "1280x800", out = "report/m1"] = pos;
+const [width, height] = size.split("x").map(Number);
+const mobile = !!flag("mobile"), seed = flag("seed") || "11", jitter = Number(flag("jitter") || 4);
+mkdirSync(out, { recursive: true });
+
+const server = serve(0);
+const httpPort = await new Promise((r) => server.once("listening", () => r(server.address().port)));
+const port = 9300 + Math.floor(Math.random() * 500);
+const chrome = spawn("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", ["--headless=new", "--hide-scrollbars",
+  `--remote-debugging-port=${port}`, `--user-data-dir=${mkdtempSync(join(tmpdir(), "pz-"))}`, "about:blank"], { stdio: "ignore" });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const result = { count: Number(count), size, mobile, errors: [] };
+try {
+  let page;
+  for (let i = 0; i < 50 && !page; i++) {
+    try { page = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find((t) => t.type === "page"); } catch { await sleep(200); }
+  }
+  const ws = new WebSocket(page.webSocketDebuggerUrl);
+  await new Promise((r) => (ws.onopen = r));
+  let seq = 0;
+  const pending = new Map();
+  ws.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    if (m.id) { pending.get(m.id)?.(m); pending.delete(m.id); }
+    if (m.method === "Runtime.exceptionThrown") result.errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
+    if (m.method === "Runtime.consoleAPICalled" && m.params.type === "error") result.errors.push(m.params.args.map((a) => a.value ?? a.description).join(" "));
+  };
+  const send = (method, params = {}) => new Promise((r) => { const id = ++seq; pending.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
+  const ev = async (expression) => (await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true })).result.result?.value;
+  const shot = async (name) => writeFileSync(join(out, `${name}.png`), Buffer.from((await send("Page.captureScreenshot", { format: "png" })).result.data, "base64"));
+  await send("Runtime.enable");
+  await send("Page.enable");
+  await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: mobile ? 3 : 2, mobile });
+  if (mobile) await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+  await send("Page.navigate", { url: `http://localhost:${httpPort}/?n=${count}&seed=${seed}` });
+  for (let i = 0; i < 100 && !(await ev("!!window.pd?.scene?.board")); i++) await sleep(100);
+  await sleep(500);
+  const tag = `${count}-${mobile ? "phone" : "desktop"}`;
+  await shot(`${tag}-start`);
+
+  // one drag: press, 6 moves, release
+  const drag = async ([x0, y0], [x1, y1]) => {
+    if (mobile) {
+      await send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: x0, y: y0, id: 1 }] });
+      for (let k = 1; k <= 6; k++) await send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x0 + (x1 - x0) * k / 6, y: y0 + (y1 - y0) * k / 6, id: 1 }] });
+      await send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    } else {
+      await send("Input.dispatchMouseEvent", { type: "mousePressed", x: x0, y: y0, button: "left", buttons: 1, clickCount: 1 });
+      for (let k = 1; k <= 6; k++) await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: x0 + (x1 - x0) * k / 6, y: y0 + (y1 - y0) * k / 6, button: "left", buttons: 1 });
+      await send("Input.dispatchMouseEvent", { type: "mouseReleased", x: x1, y: y1, button: "left", buttons: 0, clickCount: 1 });
+    }
+    await sleep(16);
+  };
+
+  if (flag("extra")) {
+    // pan on empty desk (top-right corner area of the screen), then zoom (wheel or pinch)
+    const s0 = await ev("({x: pd.scene.cameras.main.scrollX, z: pd.scene.cameras.main.zoom})");
+    await drag([width * 0.5, height * 0.5], [width * 0.5 - 60, height * 0.5]);  // middle of the build zone is empty at start
+    const s1 = await ev("({x: pd.scene.cameras.main.scrollX, z: pd.scene.cameras.main.zoom})");
+    result.pan = s1.x > s0.x;
+    if (mobile) {
+      const c = [width / 2, height / 2];
+      await send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: c[0] - 30, y: c[1], id: 1 }] });
+      await send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: c[0] - 30, y: c[1], id: 1 }, { x: c[0] + 30, y: c[1], id: 2 }] });
+      for (let k = 1; k <= 6; k++) await send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: c[0] - 30 - k * 10, y: c[1], id: 1 }, { x: c[0] + 30 + k * 10, y: c[1], id: 2 }] });
+      await send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    } else {
+      await send("Input.dispatchMouseEvent", { type: "mouseWheel", x: width / 2, y: height / 2, deltaX: 0, deltaY: -300 });
+    }
+    await sleep(200);
+    const s2 = await ev("({x: pd.scene.cameras.main.scrollX, z: pd.scene.cameras.main.zoom})");
+    result.zoomIn = +(s2.z / s1.z).toFixed(2);
+    await shot(`${tag}-zoomed`);
+    await ev("pd.scene.fit(false), pd.scene.syncAll(), 1");
+    await sleep(100);
+  }
+
+  const st = await ev("pd.state()");
+  const n = st.n, cols = st.cols;
+  // piece 0 goes to the middle of the build zone, then row by row next to the solved part
+  const home0 = await ev(`(() => { const s = pd.scene, p = s.toScreen(s.puz.cw / 2, s.puz.ch / 2); return [p.x / pd.DPR, p.y / pd.DPR]; })()`);
+  await drag(await ev("pd.at(0)"), home0);
+  const fps = [];
+  const t0 = Date.now();
+  let missed = 0;
+  const wrong = [];
+  await ev("window.pdEvents = [], 1");
+  for (let i = 1; i < n; i++) {
+    const j = i % cols ? i - 1 : i - cols;
+    const goal = await ev(`pd.goal(${i}, ${j})`);
+    const before = await ev(`pd.state().groups`);
+    await drag(await ev(`pd.at(${i})`), [goal[0] + jitter, goal[1] - jitter * 0.6]);
+    if ((await ev(`pd.state().groups`)) !== before - 1) {
+      missed++;
+      if (wrong.length < 8) wrong.push({ i, at: await ev(`pd.at(${i})`), last: await ev("JSON.stringify(pdEvents.at(-1))"), top: await ev(`(() => { const [x, y] = pd.at(${i}); const e = document.elementFromPoint(x, y); return e.tagName + '#' + e.id; })()`) });
+    }
+    if (i === Math.floor(n / 2)) await shot(`${tag}-half`);
+    if (i % 25 === 0) fps.push(Math.round(await ev("pd.game.loop.actualFps")));
+  }
+  result.solveSec = (Date.now() - t0) / 1000;
+  await sleep(1600);
+  await shot(`${tag}-done`);
+  Object.assign(result, { state: await ev("pd.state()"), missedSnaps: missed, wrong, fpsSamples: fps,
+    doneCard: await ev("!document.getElementById('done').hidden"), doneText: await ev("document.getElementById('doneText').textContent") });
+  if (mobile) {   // phones warn above 200 pieces instead of starting right away
+    result.phoneWarn = await ev("document.getElementById('count').value = '300', document.getElementById('new').click(), !document.getElementById('warn').hidden");
+    await sleep(200);
+    await shot(`${tag}-warn`);
+  }
+} finally {
+  chrome.kill(); server.close();
+}
+console.log(JSON.stringify(result));
