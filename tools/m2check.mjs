@@ -1,0 +1,149 @@
+// M2 headless check: trays, preview, timer, auto-save + resume after reload. Real CDP mouse/touch input.
+// node tools/m2check.mjs <W>x<H> <outDir> [--mobile] [--n=48]
+import { spawn } from "node:child_process";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { serve } from "./serve.mjs";
+
+const args = process.argv.slice(2), flags = args.filter((a) => a.startsWith("--")), pos = args.filter((a) => !a.startsWith("--"));
+const flag = (n) => flags.find((f) => f.startsWith(`--${n}`))?.split("=")[1] ?? flags.includes(`--${n}`);
+const [size = "1280x800", out = "report/m2"] = pos;
+const [width, height] = size.split("x").map(Number);
+const mobile = !!flag("mobile"), n = Number(flag("n") || 48), tag = mobile ? "phone" : "desktop";
+mkdirSync(out, { recursive: true });
+
+const server = serve(0);
+const httpPort = await new Promise((r) => server.once("listening", () => r(server.address().port)));
+const port = 9300 + Math.floor(Math.random() * 500);
+const chrome = spawn("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", ["--headless=new", "--hide-scrollbars",
+  `--remote-debugging-port=${port}`, `--user-data-dir=${mkdtempSync(join(tmpdir(), "pz-"))}`, "about:blank"], { stdio: "ignore" });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const checks = {}, errors = [];
+const check = (name, ok, detail = "") => { checks[name] = ok ? "ok" : `FAIL ${detail}`; };
+try {
+  let page;
+  for (let i = 0; i < 50 && !page; i++) {
+    try { page = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find((t) => t.type === "page"); } catch { await sleep(200); }
+  }
+  const ws = new WebSocket(page.webSocketDebuggerUrl);
+  await new Promise((r) => (ws.onopen = r));
+  let seq = 0;
+  const pending = new Map();
+  ws.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    if (m.id) { pending.get(m.id)?.(m); pending.delete(m.id); }
+    if (m.method === "Runtime.exceptionThrown") errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
+    if (m.method === "Runtime.consoleAPICalled" && m.params.type === "error") errors.push(m.params.args.map((a) => a.value ?? a.description).join(" "));
+  };
+  const send = (method, params = {}) => new Promise((r) => { const id = ++seq; pending.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
+  const ev = async (expression) => (await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true })).result.result?.value;
+  const shot = async (name) => writeFileSync(join(out, `${tag}-${name}.png`), Buffer.from((await send("Page.captureScreenshot", { format: "png" })).result.data, "base64"));
+  const ready = async () => { for (let i = 0; i < 100 && !(await ev("!!window.pd?.scene?.board && !!document.getElementById('info').textContent")); i++) await sleep(100); await sleep(400); };
+  const touch = (type, pts) => send("Input.dispatchTouchEvent", { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id: id + 1 })) });
+  const mouse = (type, x, y, buttons = 1) => send("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons, clickCount: 1 });
+  const drag = async ([x0, y0], [x1, y1]) => {
+    if (mobile) {
+      await touch("touchStart", [[x0, y0]]);
+      for (let k = 1; k <= 6; k++) await touch("touchMove", [[x0 + (x1 - x0) * k / 6, y0 + (y1 - y0) * k / 6]]);
+      await touch("touchEnd", []);
+    } else {
+      await mouse("mousePressed", x0, y0);
+      for (let k = 1; k <= 6; k++) await mouse("mouseMoved", x0 + (x1 - x0) * k / 6, y0 + (y1 - y0) * k / 6);
+      await mouse("mouseReleased", x1, y1, 0);
+    }
+    await sleep(30);
+  };
+  const click = async (id) => {
+    const [x, y] = await ev(`(() => { const r = document.getElementById('${id}').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+    if (mobile) { await touch("touchStart", [[x, y]]); await touch("touchEnd", []); }
+    else { await mouse("mousePressed", x, y); await mouse("mouseReleased", x, y, 0); }
+    await sleep(150);
+  };
+
+  await send("Runtime.enable");
+  await send("Page.enable");
+  await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: mobile ? 3 : 2, mobile });
+  if (mobile) await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+  await send("Page.navigate", { url: `http://localhost:${httpPort}/?n=${n}&seed=21` });
+  await ready();
+  await shot("1-start");
+  const st0 = await ev("pd.state()");
+  check("starts fresh", !st0.resumed);
+
+  // edges to tray
+  await click("edges");
+  const st1 = await ev("pd.state()");
+  const edges = 2 * (st0.cols + st0.rows) - 4;
+  check("Edges to tray moves every edge piece", st1.trays[0] === edges, `${st1.trays[0]}/${edges}`);
+  check("tray pieces stay inside the tray", await ev(`(() => { const s = pd.scene, t = s.trays[0]; return t.list.every((i) => s.board.x[i] >= t.x0 && s.board.x[i] + s.puz.cw <= t.x1 + s.puz.pad && s.board.y[i] >= t.y0 && s.board.y[i] + s.puz.ch <= t.y1 + s.puz.pad); })()`));
+  await shot("2-edges");
+
+  // drop an inner piece into tray 2, take one edge out of tray 1
+  const inner = await ev(`pd.scene.puz.pieces.map((p) => p.i).find((i) => !pd.scene.trays[0].list.includes(i))`);
+  await drag(await ev(`pd.at(${inner})`), await ev("pd.tray(1)"));
+  const st2 = await ev("pd.state()");
+  check("dropping a loose piece in a tray files it", st2.trays[1] === 1, JSON.stringify(st2.trays));
+  const out1 = await ev("pd.scene.trays[0].list[0]");
+  await drag(await ev(`pd.at(${out1})`), await ev(`(() => { const s = pd.scene, p = s.toScreen(s.puz.W * 0.3, s.puz.H * 0.3); return [p.x / pd.DPR, p.y / pd.DPR]; })()`));
+  const st3 = await ev("pd.state()");
+  check("taking a piece out of a tray removes it", st3.trays[0] === edges - 1 && !(await ev(`pd.scene.trays[0].list.includes(${out1})`)), JSON.stringify(st3.trays));
+
+  // join the top-left 2x2 corner to have a group in the save: pieces 0, 1, cols, cols+1
+  const c = st0.cols, place = [0, 1, c, c + 1];
+  await drag(await ev("pd.at(0)"), await ev(`(() => { const s = pd.scene, p = s.toScreen(s.puz.cw / 2, s.puz.ch / 2); return [p.x / pd.DPR, p.y / pd.DPR]; })()`));
+  for (const i of place.slice(1)) { const j = i % c ? i - 1 : i - c; const g = await ev(`pd.goal(${i}, ${j})`); await drag(await ev(`pd.at(${i})`), [g[0] + 3, g[1] - 2]); }
+  const st4 = await ev("pd.state()");
+  check("corner group of 4 joined", st4.groups === st0.n - 3, `groups ${st4.groups}`);
+
+  // timer on, preview card, ghost overlay
+  await click("timerToggle");
+  await sleep(1200);
+  check("timer shows and runs", await ev("!document.getElementById('timer').hidden && document.getElementById('timer').textContent !== '0:00'"), await ev("document.getElementById('timer').textContent"));
+  await click("previewBtn");
+  check("preview card opens", await ev("!document.getElementById('preview').hidden"));
+  await shot("3-preview");
+  await click("preview");
+  check("preview card closes on tap", await ev("document.getElementById('preview').hidden"));
+  if (!mobile) {
+    await send("Input.dispatchKeyEvent", { type: "keyDown", code: "Space", key: " ", windowsVirtualKeyCode: 32 });
+    await sleep(400);
+    check("hold Space shows see-through picture", (await ev("pd.scene.ghost.alpha")) > 0.4);
+    await shot("4-ghost");
+    await send("Input.dispatchKeyEvent", { type: "keyUp", code: "Space", key: " ", windowsVirtualKeyCode: 32 });
+    await sleep(400);
+    check("release Space hides it", (await ev("pd.scene.ghost.alpha")) === 0);
+  } else {   // press and hold the Preview button
+    const [x, y] = await ev(`(() => { const r = document.getElementById('previewBtn').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+    await touch("touchStart", [[x, y]]);
+    await sleep(800);
+    check("hold Preview shows see-through picture", (await ev("pd.scene.ghost.alpha")) > 0.4);
+    await shot("4-ghost");
+    await touch("touchEnd", []);
+    await sleep(400);
+    check("release hides it, no card", (await ev("pd.scene.ghost.alpha")) === 0 && (await ev("document.getElementById('preview').hidden")));
+  }
+
+  // auto-save then reload: same positions, groups, trays, timer setting
+  await sleep(700);
+  const before = await ev("JSON.stringify({ b: pd.scene.snapshot().board, t: pd.scene.snapshot().trays })");
+  const t0 = await ev("pd.scene.elapsed()");
+  await send("Page.reload");
+  await sleep(300);
+  await ready();
+  const after = await ev("JSON.stringify({ b: pd.scene.snapshot().board, t: pd.scene.snapshot().trays })");
+  check("reload resumes the same board", (await ev("pd.state().resumed")) && before === after);
+  const t1 = await ev("pd.scene.elapsed()");
+  check("play time kept across reload", t1 >= t0 - 1000 && t1 > 500, `${Math.round(t0)} -> ${Math.round(t1)}`);
+  check("timer setting kept", await ev("!document.getElementById('timer').hidden"));
+  await shot("5-resumed");
+
+  // ?new starts over
+  await send("Page.navigate", { url: `http://localhost:${httpPort}/?new` });
+  await sleep(300);
+  await ready();
+  check("?new starts a fresh puzzle", !(await ev("pd.state().resumed")));
+} finally {
+  chrome.kill(); server.close();
+}
+console.log(JSON.stringify({ size, mobile, checks, errors }, null, 1));

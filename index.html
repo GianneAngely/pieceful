@@ -17,6 +17,10 @@
   .card h2 { margin: 0 0 6px; font-size: 22px; }
   .card p { margin: 0 0 12px; }
   #done { top: auto; bottom: 18px; transform: translateX(-50%); }
+  .bar button.on { background: #ffe08a; }
+  .polaroid { position: fixed; right: 14px; top: 60px; width: min(240px, 42vw); background: #fffdf7; padding: 8px 8px 26px;
+    box-shadow: 0 6px 16px rgba(74,52,35,.35); transform: rotate(2deg); cursor: pointer; }
+  .polaroid img { display: block; width: 100%; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -26,9 +30,12 @@
   <select id="count" aria-label="Pieces"></select>
   <button id="new">New puzzle</button>
   <span id="info"></span>
+  <button id="edges">Edges to tray</button>
+  <button id="previewBtn" title="Tap: picture card. Hold (or hold Space): see-through picture on the board">Preview</button>
   <button id="timerToggle">Show timer</button>
   <span id="timer" hidden>0:00</span>
 </div>
+<div class="polaroid" id="preview" hidden><img id="previewImg" alt="Puzzle picture"></div>
 <div class="card" id="done" hidden>
   <h2>Puzzle complete!</h2>
   <p id="doneText"></p>

@@ -68,11 +68,12 @@ try {
   if (flag("extra")) {
     // pan on empty desk (top-right corner area of the screen), then zoom (wheel or pinch)
     const s0 = await ev("({x: pd.scene.cameras.main.scrollX, z: pd.scene.cameras.main.zoom})");
-    await drag([width * 0.5, height * 0.5], [width * 0.5 - 60, height * 0.5]);  // middle of the build zone is empty at start
+    const zone = await ev(`(() => { const s = pd.scene, p = s.toScreen(s.puz.W / 2, s.puz.H / 2); return [p.x / pd.DPR, p.y / pd.DPR]; })()`);
+    await drag(zone, [zone[0] - 60, zone[1]]);  // middle of the build zone is empty at start
     const s1 = await ev("({x: pd.scene.cameras.main.scrollX, z: pd.scene.cameras.main.zoom})");
     result.pan = s1.x > s0.x;
     if (mobile) {
-      const c = [width / 2, height / 2];
+      const c = [zone[0] - 60, zone[1]];   // the zone centre after the pan
       await send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: c[0] - 30, y: c[1], id: 1 }] });
       await send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: c[0] - 30, y: c[1], id: 1 }, { x: c[0] + 30, y: c[1], id: 2 }] });
       for (let k = 1; k <= 6; k++) await send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: c[0] - 30 - k * 10, y: c[1], id: 1 }, { x: c[0] + 30 + k * 10, y: c[1], id: 2 }] });
