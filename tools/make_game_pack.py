@@ -1,7 +1,8 @@
 """Pack "From Angel's games": pictures made from each game's own art (Angel OK'd, 17 Oct).
 python3 tools/make_game_pack.py   writes packs/games/<id>.webp (4:3) + <id>-thumb.webp
   cake-tower:   the shop background with a tower of real cake tier sprites stacked on the counter
-  claw-friends: itch cover art;  owl-stare: concept gameplay screen;  scaredy-bat: concept cave screen
+  claw-friends: itch cover art
+  owl-stare: concept gameplay screen;  scaredy-bat: Flow redraw (art/flow/2k-games, gitignored) from the game's own Flow concept art
 Reads the sister projects in ~/Documents/Projects (never writes there).
 """
 import json
@@ -52,8 +53,8 @@ def main():
     pics = {
         "cake-tower": cake_tower(),
         "claw-friends": crop43(Image.open(GAMES / "ClawFriends/itch/cover-raw.png").convert("RGB")),
-        "owl-stare": crop43(Image.open(GAMES / "OwlStare/concept/screen.jpg").convert("RGB")),
-        "scaredy-bat": crop43(Image.open(GAMES / "ScaredyBat/concept/screen.jpg").convert("RGB")),
+        "owl-stare": crop43(Image.open(GAMES / "OwlStare/concept/screen.jpg").convert("RGB")),   # Flow redraw had puzzle lines baked in
+        "scaredy-bat": crop43(Image.open(next((ROOT / "art/flow/2k-games").glob("Bat_flying*.jpg"))).convert("RGB")),
     }
     for pid, im in pics.items():
         if im.width > 2048: im = im.resize((2048, 1536), Image.LANCZOS)
