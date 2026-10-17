@@ -88,6 +88,7 @@
     background: rgba(255,248,238,.94); border: 3px solid var(--ink); border-radius: 28px; padding: 18px 40px 22px;
     box-shadow: 0 7px 0 rgba(122,74,46,.22), 0 24px 60px rgba(50,25,8,.4); transition: opacity .35s ease, transform .35s ease; }
   .title-card.gone { opacity: 0; transform: translate(-50%, -56%); }
+  .title-card.gone button { pointer-events: none; }   /* fading out: clicks already go to the desk */
   .title-card h1 { margin: 0; font: 700 clamp(44px, 9vw, 76px)/1 "Fredoka", system-ui, sans-serif; color: var(--pink); -webkit-text-stroke: 2.5px var(--ink);
     paint-order: stroke fill; text-shadow: 0 5px 0 rgba(122,74,46,.25); letter-spacing: .5px; }
   .title-card p { margin: 6px 0 14px; font-weight: 600; }

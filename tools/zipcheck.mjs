@@ -25,10 +25,15 @@ try {
   await t.ev("document.getElementById('new').click()");
   await sleep(600);
   await t.ev("document.getElementById('start').click()");
-  await sleep(300);
+  // the new puzzle loads async (picture first): wait for it, or the first drags land on the old board
+  for (let i = 0; i < 100 && (await t.ev("pd.scene?.puz?.pieces.length")) !== 12; i++) await sleep(100);
   await t.ready();
   await t.shot(join(out, `zip-${tag}-start.png`));
-  check("solve 12 pieces in the frame", await t.solve());
+  await t.ev("window.pdEvents = [], 1");
+  const solved = await t.solve();
+  check("solve 12 pieces in the frame", solved, solved ? "" : JSON.stringify(await t.ev(`(() => { const s = pd.scene, b = s.board;
+    return { groups: pd.state().groups, cell: [Math.round(b.cw), Math.round(b.ch)], off: s.puz.pieces.map((p) => [Math.round(b.x[p.i] - p.x), Math.round(b.y[p.i] - p.y)]),
+      events: window.pdEvents.slice(0, 12), title: !!document.getElementById("titleCard") }; })()`)));
   await sleep(1500);
   const a = await t.ev("({ state: pd.audio.ctx?.state, sfx: pd.audio.stats.sfx, bars: pd.audio.stats.bars })");
   check("audio unlocked by the first touch/click", a.state === "running", JSON.stringify(a));

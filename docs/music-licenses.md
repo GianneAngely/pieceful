@@ -19,12 +19,12 @@ CC0 needs no credit, but the game's Credits page will still name every track, ar
 
 | Picker name | Source track | Loop | File |
 |---|---|---|---|
-| Chill lofi | Chill lofi inspired (omfgdude) | 79.00 s from 10.0 s | `assets/music/chill-lofi-inspired.m4a` (AAC 48 kbps, 481 KB) |
-| Lofi loop | Lofi Hip Hop Loop (omfgdude) | 80.01 s from 1.25 s | `assets/music/lofi-loop.m4a` (AAC 48 kbps, 486 KB) |
-| Chill out | Chill Out Theme (Komiku) | 75.58 s from 1.0 s | `assets/music/chill-out-theme.m4a` (AAC 48 kbps, 459 KB) |
+| Chill lofi | Chill lofi inspired (omfgdude) | 66.85 s from 11.0 s | `assets/music/chill-lofi-inspired.m4a` (AAC 48 kbps, 408 KB) |
+| Lofi loop | Lofi Hip Hop Loop (omfgdude) | 68.03 s from 11.75 s | `assets/music/lofi-loop.m4a` (AAC 48 kbps, 414 KB) |
+| Chill out | Chill Out Theme (Komiku) | 65.99 s from 0.0 s | `assets/music/chill-out-theme.m4a` (AAC 48 kbps, 401 KB) |
 
-- 48 kbps, not 64: at 64 kbps three loops of at least 75 s do not fit the 10 MB zip.
-- Each loop point is chosen where the loudness after the end matches the start, then aligned on the waveform (±50 ms), with a 0.4 s cross-fade. The sample jump at the seam is ≤ 0.003.
+- 48 kbps, not 64, and loops of about 66–68 s: the itch zip must stay under 9,900,000 bytes. Built with `python3 tools/make_music.py 48 68 65`.
+- Each loop point is chosen where the loudness after the end matches the start, then aligned on the waveform (±50 ms), with a 0.4 s cross-fade. The sample jump at the seam is ≤ 0.008 (no click).
 - Loudness is normalised to −27 dBFS RMS, close to the synth tracks.
 - All three are credited in the game's Credits page (title, artist, OpenGameArt link, CC0).
 

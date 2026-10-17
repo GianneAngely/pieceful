@@ -11,11 +11,11 @@ export const TRACKS = {   // chords are MIDI notes; drums 0..1; mel = chance of 
   rain: { title: "Rainy day", bpm: 64, chords: [[57, 60, 64, 67], [53, 57, 60, 64], [48, 52, 55, 59], [55, 59, 62, 64]], drums: 0.55, cut: 1300, mel: 0.35, bed: "rain" },
   night: { title: "Night owl", bpm: 58, chords: [[50, 53, 57, 64], [46, 50, 53, 57], [43, 46, 50, 53], [45, 50, 52, 55]], drums: 0, cut: 1100, mel: 0.55, bed: "vinyl", box: true },
   // CC0 recordings: `loop` = exact loop length in seconds from tools/make_music.py (anything after it is encoder padding)
-  chill: { title: "Chill lofi", file: "assets/music/chill-lofi-inspired.m4a", loop: 78.9983,
+  chill: { title: "Chill lofi", file: "assets/music/chill-lofi-inspired.m4a", loop: 66.8455,
     credit: { title: "Chill lofi inspired", artist: "omfgdude (OMF-Games)", url: "https://opengameart.org/content/chill-lofi-inspired" } },
-  loop: { title: "Lofi loop", file: "assets/music/lofi-loop.m4a", loop: 80.005,
+  loop: { title: "Lofi loop", file: "assets/music/lofi-loop.m4a", loop: 68.0278,
     credit: { title: "Lofi Hip Hop Loop", artist: "omfgdude (OMF-Games)", url: "https://opengameart.org/content/lofi-hip-hop-loop" } },
-  chillout: { title: "Chill out", file: "assets/music/chill-out-theme.m4a", loop: 75.5803,
+  chillout: { title: "Chill out", file: "assets/music/chill-out-theme.m4a", loop: 65.9866,
     credit: { title: "Chill Out Theme", artist: "Komiku", url: "https://opengameart.org/content/chill-out-theme" } },
 };
 const hz = (m) => 440 * 2 ** ((m - 69) / 12);

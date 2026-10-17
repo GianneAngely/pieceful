@@ -1,8 +1,8 @@
 """CC0 music (docs/music-licenses.md) -> seamless loops for the music picker.
-python3 tools/make_music.py [kbps=48] [max_loop_s=95]
+python3 tools/make_music.py [kbps=48] [max_loop_s=95] [min_loop_s=75]
   reads  art/music-src/*.{ogg,mp3} (gitignored downloads)
   writes assets/music/<id>.m4a  (AAC; loop = audio[start:start+L], first 0.4 s cross-faded with what follows the end)
-Picks start (0-12 s) and loop length (75 s .. max) where the loudness envelope after the end best matches the start.
+Picks start (0-12 s) and loop length (min .. max) where the loudness envelope after the end best matches the start.
 """
 import subprocess
 import sys
@@ -49,11 +49,12 @@ LOOPS = {}
 def main():
     kbps = int(sys.argv[1]) if len(sys.argv) > 1 else 48
     hi = int(sys.argv[2]) if len(sys.argv) > 2 else 95
+    lo = int(sys.argv[3]) if len(sys.argv) > 3 else 75
     OUT.mkdir(parents=True, exist_ok=True)
     fade = int(0.4 * SR)
     for tid, name in TRACKS.items():
         x = decode(SRC / name)
-        score, s, L = best_loop(x, 75, min(hi, int(len(x) / SR) - 10))
+        score, s, L = best_loop(x, lo, min(hi, int(len(x) / SR) - 10))
         s0, n = s * HOP, L * HOP
         # fine-tune the length on the waveform (+-50 ms) so the beat lines up exactly at the seam
         m, w = x.mean(axis=1), int(0.08 * SR)

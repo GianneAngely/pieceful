@@ -134,7 +134,7 @@ try {
     await t_ev_click(`#tracks button[data-track=${id}]`);
     await sleep(2500);
     const a = await ev(`(() => { const s = pd.audio.src, T = pd.audio.track; return s ? { T, loopEnd: s.loopEnd, dur: s.buffer.duration, loop: s.loop } : { T, none: true }; })()`);
-    check(`recorded track ${id} loops`, a.T === id && a.loop && a.loopEnd > 74 && a.loopEnd <= a.dur, JSON.stringify(a));
+    check(`recorded track ${id} loops`, a.T === id && a.loop && a.loopEnd > 65 && a.loopEnd <= a.dur, JSON.stringify(a));
   }
   await t_ev_click("#tracks button[data-track=night]");   // the track the reload check expects
   await ev("document.getElementById('creditsBtn').click(), 1");
