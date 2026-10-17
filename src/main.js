@@ -534,6 +534,8 @@ const ui = {
       $("tracks").append(b);
     }
     $("sfxOn").onchange = () => { audio.unlock(); audio.setSfx($("sfxOn").checked); };
+    $("creditsBtn").onclick = () => { $("settings").hidden = true; this.showCredits(); };
+    $("creditsClose").onclick = () => { $("credits").hidden = true; };
     this.showSettings();
     // title card: the first touch, click or key anywhere closes it (it never blocks the desk underneath)
     const closeTitle = () => {
@@ -545,7 +547,7 @@ const ui = {
     for (const ev of ["pointerdown", "keydown"]) addEventListener(ev, () => audio.unlock(), { capture: true });
     addEventListener("keydown", (e) => {
       if (e.key !== "Escape") return;
-      for (const id of ["picker", "gallery", "preview", "warn", "settings"]) $(id).hidden = true;
+      for (const id of ["picker", "gallery", "preview", "warn", "settings", "credits"]) $(id).hidden = true;
       $("previewBtn").classList.remove("on");
     });
     this.setTimer(pref("timer") === "1");
@@ -565,6 +567,23 @@ const ui = {
     $("previewBtn").addEventListener("click", (e) => { if (this.skipClick) { this.skipClick = false; e.stopImmediatePropagation(); } }, true);
     document.addEventListener("visibilitychange", () => { desk()?.pause(document.hidden); audio.pause(document.hidden); });
     addEventListener("pagehide", () => desk()?.saveNow());
+  },
+  // credits: built from the track list so a new CC0 track is credited automatically
+  showCredits() {
+    const box = $("creditsList"), add = (tag, ...parts) => { const el = document.createElement(tag); el.append(...parts); box.append(el); };
+    const link = (href, text) => Object.assign(document.createElement("a"), { href, textContent: text, target: "_blank", rel: "noopener" });
+    box.replaceChildren();
+    add("h3", "Pieceful");
+    add("p", "Made by Gianne Angely (Angel's Desk).");
+    add("h3", "Music");
+    add("p", "Café, Rainy day and Night owl: original tracks made in code for Pieceful.");
+    for (const T of Object.values(TRACKS)) if (T.credit) add("p", `“${T.credit.title}” by ${T.credit.artist} — `, link(T.credit.url, "OpenGameArt"), " — CC0 (public domain)");
+    add("h3", "Art");
+    add("p", "Desk, props and the Cozy café and Desk life pictures: Gianne Angely, made with Google Flow.");
+    add("p", "Pictures from Angel's games: Cake Tower, Claw Friends, Owl Stare and Scaredy Bat art.");
+    add("h3", "Tools");
+    add("p", "Font: Fredoka (SIL Open Font License). Engine: Phaser 3 (MIT). Sound effects: made in code.");
+    $("credits").hidden = false;
   },
   desk() {
     let p = {};

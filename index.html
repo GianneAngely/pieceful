@@ -65,6 +65,10 @@
   #galList figure:hover { transform: rotate(0deg) scale(1.03); }
   #galList img { width: 100%; display: block; }
   #galList figcaption { font-size: 13px; margin-top: 6px; }
+  #creditsList { overflow-y: auto; padding: 4px 18px 18px; line-height: 1.5; }
+  #creditsList h3 { margin: 14px 0 4px; }
+  #creditsList p { margin: 0 0 6px; }
+  #creditsList a { color: #b83d62; }
   .game { display: inline-block; margin-top: 6px; font-size: 14px; color: #b83d62; font-weight: 600; }
   span.game { color: #a07858; font-weight: 500; }
   .pop { position: fixed; left: 10px; top: 60px; width: min(300px, calc(100vw - 20px)); background: var(--cream); border: 3px solid var(--ink);
@@ -129,6 +133,11 @@
   <b>Music</b>
   <div class="tracks" id="tracks"></div>
   <label class="custom"><input type="checkbox" id="sfxOn"> Sound effects</label>
+  <button id="creditsBtn">Credits</button>
+</div>
+<div class="panel" id="credits" hidden>
+  <div class="head"><h2>Credits</h2><button id="creditsClose" aria-label="Close">Close</button></div>
+  <div id="creditsList"></div>
 </div>
 <div class="polaroid" id="preview" hidden><img id="previewImg" alt="Puzzle picture"></div>
 <div class="card" id="done" hidden>

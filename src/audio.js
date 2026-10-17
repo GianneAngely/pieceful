@@ -1,7 +1,7 @@
 // All sound is synthesized with Web Audio: no files, no licences.
 // SFX: pick-up tick, wooden click when pieces join, chime for a big join, finish arpeggio.
-// Music: original synthesized tracks the player picks from (or Off): Café (lo-fi, 72 BPM), Rainy day (slower, rain),
-// Night owl (no drums, music-box melody).
+// Music: original synthesized tracks (Café, Rainy day, Night owl), CC0 lo-fi recordings played as seamless loops
+// (tools/make_music.py; licenses in docs/music-licenses.md), or Off.
 // Every voice takes (ctx, out, t) so the same code plays live and renders offline (renderPreview).
 
 // ?mute (used by every test tool): the game runs its audio graph but nothing reaches the speakers
@@ -10,6 +10,13 @@ export const TRACKS = {   // chords are MIDI notes; drums 0..1; mel = chance of 
   cafe: { title: "Café", bpm: 72, chords: [[53, 57, 60, 64], [52, 55, 59, 62], [50, 53, 57, 60], [48, 52, 55, 59]], drums: 1, cut: 1600, mel: 0.45, bed: "vinyl" },
   rain: { title: "Rainy day", bpm: 64, chords: [[57, 60, 64, 67], [53, 57, 60, 64], [48, 52, 55, 59], [55, 59, 62, 64]], drums: 0.55, cut: 1300, mel: 0.35, bed: "rain" },
   night: { title: "Night owl", bpm: 58, chords: [[50, 53, 57, 64], [46, 50, 53, 57], [43, 46, 50, 53], [45, 50, 52, 55]], drums: 0, cut: 1100, mel: 0.55, bed: "vinyl", box: true },
+  // CC0 recordings: `loop` = exact loop length in seconds from tools/make_music.py (anything after it is encoder padding)
+  chill: { title: "Chill lofi", file: "assets/music/chill-lofi-inspired.m4a", loop: 78.9983,
+    credit: { title: "Chill lofi inspired", artist: "omfgdude (OMF-Games)", url: "https://opengameart.org/content/chill-lofi-inspired" } },
+  loop: { title: "Lofi loop", file: "assets/music/lofi-loop.m4a", loop: 80.005,
+    credit: { title: "Lofi Hip Hop Loop", artist: "omfgdude (OMF-Games)", url: "https://opengameart.org/content/lofi-hip-hop-loop" } },
+  chillout: { title: "Chill out", file: "assets/music/chill-out-theme.m4a", loop: 75.5803,
+    credit: { title: "Chill Out Theme", artist: "Komiku", url: "https://opengameart.org/content/chill-out-theme" } },
 };
 const hz = (m) => 440 * 2 ** ((m - 69) / 12);
 const noiseBufs = new WeakMap();
@@ -134,7 +141,7 @@ export const audio = {
   },
   schedule() {
     const T = TRACKS[this.track];
-    if (!this.ctx || this.ctx.state !== "running" || !T) return;
+    if (!this.ctx || this.ctx.state !== "running" || !T || T.file) return;
     if (this.next < this.ctx.currentTime) this.next = this.ctx.currentTime + 0.05;   // after a pause: no burst of late bars
     while (this.next < this.ctx.currentTime + 0.6) {
       musicBar(this.ctx, this.bus.music, this.next, this.bar, this.rnd, T); this.stats.bars++;
@@ -145,13 +152,28 @@ export const audio = {
   setTrack(name) {
     this.track = name; pref("track", name);
     if (!this.ctx) return;
-    const old = this.bus.music, oldBed = this.bed, fresh = this.ctx.createGain();
+    const old = this.bus.music, oldBed = this.bed, oldSrc = this.src, fresh = this.ctx.createGain();
     old.gain.setTargetAtTime(0, this.ctx.currentTime, 0.25);
-    setTimeout(() => { old.disconnect(); oldBed?.stop(); }, 1500);
+    setTimeout(() => { old.disconnect(); oldBed?.stop(); oldSrc?.stop(); }, 1500);
     fresh.gain.value = 0.8; fresh.connect(this.bus.warm);
-    this.bus.music = fresh;
-    this.bed = TRACKS[name] ? bed(this.ctx, fresh, TRACKS[name].bed) : null;
+    this.bus.music = fresh; this.src = null;
+    const T = TRACKS[name];
+    this.bed = T && !T.file ? bed(this.ctx, fresh, T.bed) : null;
+    if (T?.file) this.playFile(name, fresh);
     this.bar = 0; this.next = this.ctx.currentTime + 0.4;
+  },
+  // a recorded track: fetched and decoded the first time it is picked, then looped sample-exact
+  async playFile(name, out) {
+    const T = TRACKS[name];
+    try {
+      this.buffers ??= {};
+      this.buffers[name] ??= await fetch(T.file).then((r) => r.arrayBuffer()).then((b) => this.ctx.decodeAudioData(b));
+    } catch { return; }
+    if (this.track !== name || this.bus.music !== out) return;   // picked something else meanwhile
+    const src = this.ctx.createBufferSource(), buf = this.buffers[name];
+    src.buffer = buf; src.loop = true; src.loopStart = 0; src.loopEnd = Math.min(T.loop, buf.duration);
+    src.connect(out); src.start();
+    this.src = src; this.stats.files = (this.stats.files ?? 0) + 1;
   },
   setSfx(on) {
     this.on.sfx = on; pref("sfx", on ? "1" : "0");
@@ -166,7 +188,7 @@ export const audio = {
 };
 
 // ---- offline preview: N seconds of music with the SFX sprinkled in, as a WAV data URL ----
-export async function renderPreview(seconds = 24, track = "cafe", sfx = true) {
+export async function renderPreview(seconds = 24, track = "cafe", sfx = true) {   // synthesized tracks only
   const rate = 44100, ctx = new OfflineAudioContext(2, rate * seconds, rate), bus = chain(ctx), rnd = seeded(7), T = TRACKS[track];
   bed(ctx, bus.music, T.bed);
   for (let bar = 0, t = 0.1; t < seconds; bar++, t += (60 / T.bpm) * 4) musicBar(ctx, bus.music, t, bar, rnd, T);

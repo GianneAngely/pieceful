@@ -130,6 +130,18 @@ try {
   await click("deskBtn");
   await t_ev_click(".swatch[data-desk=pink]");
   await t_ev_click("#tracks button[data-track=night]");
+  for (const id of ["chill", "loop", "chillout"]) {   // recorded CC0 tracks: decoded and looping on exactly the loop length
+    await t_ev_click(`#tracks button[data-track=${id}]`);
+    await sleep(2500);
+    const a = await ev(`(() => { const s = pd.audio.src, T = pd.audio.track; return s ? { T, loopEnd: s.loopEnd, dur: s.buffer.duration, loop: s.loop } : { T, none: true }; })()`);
+    check(`recorded track ${id} loops`, a.T === id && a.loop && a.loopEnd > 74 && a.loopEnd <= a.dur, JSON.stringify(a));
+  }
+  await t_ev_click("#tracks button[data-track=night]");   // the track the reload check expects
+  await ev("document.getElementById('creditsBtn').click(), 1");
+  await sleep(300);
+  check("credits list the CC0 tracks", (await ev("[...document.querySelectorAll('#creditsList p')].filter((p) => p.textContent.includes('CC0')).length")) === 3);
+  await shot("4c-credits");
+  await ev("document.getElementById('creditsClose').click(), 1");
   check("desk colour applies", (await ev("pd.scene.cameras.main.backgroundColor.rgba")) === "rgba(239,198,208,1)" && !(await ev("pd.scene.woodTiles[0].visible")));
   await shot("4b-desk-pink");
   await click("settingsClose");
