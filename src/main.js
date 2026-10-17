@@ -1,4 +1,4 @@
-// Puzzle Desk: cut a picture into jigsaw pieces on a desk; drag, snap, groups, trays, preview, save, gallery.
+// Pieceful: cut a picture into jigsaw pieces on a desk; drag, snap, groups, trays, preview, save, gallery.
 import { cut, gridFor, rng, trace } from "./cut.js";
 import { createBoard, done, find, group, load, moveGroup, save, snap } from "./board.js";
 import * as store from "./store.js";
@@ -535,6 +535,12 @@ const ui = {
     }
     $("sfxOn").onchange = () => { audio.unlock(); audio.setSfx($("sfxOn").checked); };
     this.showSettings();
+    // title card: the first touch, click or key anywhere closes it (it never blocks the desk underneath)
+    const closeTitle = () => {
+      $("titleCard")?.classList.add("gone"); setTimeout(() => $("titleCard")?.remove(), 400);
+      removeEventListener("pointerdown", closeTitle, true); removeEventListener("keydown", closeTitle, true);
+    };
+    addEventListener("pointerdown", closeTitle, true); addEventListener("keydown", closeTitle, true);
     // audio unlocks on the first touch/click/key (browser rule)
     for (const ev of ["pointerdown", "keydown"]) addEventListener(ev, () => audio.unlock(), { capture: true });
     addEventListener("keydown", (e) => {
@@ -687,6 +693,7 @@ if (!item) { resume = null; item = await lib.find(DEFAULT_REF); }   // e.g. a ph
 const picture = await lib.picture(item, resume?.L ?? LONG);
 if (location.search) history.replaceState(null, "", location.pathname + (params.has("mute") ? "?mute" : ""));   // URL options apply once (a reload resumes); ?mute stays
 ui.galleryChanged(await lib.gallery());
+if (resume) $("titleGo").textContent = "Continue";
 game = new Phaser.Game({
   type: Phaser.WEBGL,
   parent: "game",

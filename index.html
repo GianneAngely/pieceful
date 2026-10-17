@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>Puzzle Desk</title>
+<title>Pieceful</title>
 <link rel="stylesheet" href="assets/fonts/fredoka.css">
 <style>
   /* Cake Tower look: cream stationery, warm brown ink outlines, Fredoka. Buttons sit on a hard drop edge and press down. */
@@ -79,6 +79,15 @@
   .pop .tracks button.on { background: #ffe08a; }
   .custom { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 14px; }
   .custom input[type=color] { width: 40px; height: 28px; border: 2px solid var(--ink); border-radius: 8px; padding: 0; background: none; }
+  /* title card: shown at start, never blocks the desk; the first touch, click or key anywhere closes it */
+  .title-card { position: fixed; left: 50%; top: 46%; transform: translate(-50%, -50%); text-align: center; pointer-events: none;
+    background: rgba(255,248,238,.94); border: 3px solid var(--ink); border-radius: 28px; padding: 18px 40px 22px;
+    box-shadow: 0 7px 0 rgba(122,74,46,.22), 0 24px 60px rgba(50,25,8,.4); transition: opacity .35s ease, transform .35s ease; }
+  .title-card.gone { opacity: 0; transform: translate(-50%, -56%); }
+  .title-card h1 { margin: 0; font: 700 clamp(44px, 9vw, 76px)/1 "Fredoka", system-ui, sans-serif; color: var(--pink); -webkit-text-stroke: 2.5px var(--ink);
+    paint-order: stroke fill; text-shadow: 0 5px 0 rgba(122,74,46,.25); letter-spacing: .5px; }
+  .title-card p { margin: 6px 0 14px; font-weight: 600; }
+  .title-card button { pointer-events: auto; background: var(--pink); font-size: 17px; padding: 8px 26px; border: 2.5px solid var(--ink); border-radius: 999px; box-shadow: 0 3px 0 var(--edge); }
   /* panels, cards and the polaroid pop in */
   @keyframes pop { from { opacity: 0; scale: .94; } to { opacity: 1; scale: 1; } }
   .panel:not([hidden]), .card:not([hidden]), .polaroid:not([hidden]), .pop:not([hidden]) { animation: pop .18s ease-out; }
@@ -107,6 +116,11 @@
   <button id="deskBtn">Desk &amp; music</button>
   <button id="timerToggle">Show timer</button>
   <span id="timer" hidden>0:00</span>
+</div>
+<div class="title-card" id="titleCard">
+  <h1>Pieceful</h1>
+  <p>a cozy jigsaw desk</p>
+  <button id="titleGo">Start</button>
 </div>
 <div class="pop" id="settings" hidden>
   <div class="head"><b>Desk</b><button id="settingsClose" aria-label="Close">Close</button></div>
