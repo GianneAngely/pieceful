@@ -67,7 +67,7 @@ try {
   await sleep(400);
   const vol = await t.ev("({ m: pd.audio.vol.music, s: pd.audio.vol.sfx, mg: pd.audio.bus?.musicVol.gain.value, sg: pd.audio.bus?.sfx.gain.value })");
   check("music and effects volume are separate", vol.m === 0.3 && vol.s === 0.6 && Math.abs(vol.mg - 0.3) < 0.05, JSON.stringify(vol));
-  await t.tap("#deskBtn"); await sleep(300); await shot("4-settings");
+  await t.tap("#settingsBtn"); await sleep(300); await shot("4-settings");
   await t.ev("document.getElementById('settingsClose').click(), 1");
   // finish: stats, confetti, time-lapse
   const j = n - 1, g2 = await t.ev(`pd.goal(${j}, ${j % cols ? j - 1 : j - cols})`);

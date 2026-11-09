@@ -64,27 +64,43 @@ function lattice(puz) {
   // cell (j, i): top-left at (-gap - cw + j * sx, -gap - ch + i * sy); j in 1..mx-1 and i in 1..my-1 is over the frame
   return { mx, my, sx, sy, at: (j, i) => [-gap - cw + j * sx, -gap - ch + i * sy] };
 }
-// `n` slots, inner rings first, rings shaped so the whole table matches the screen's aspect (`aspect` = width / height)
+// `n` slots in bands around the frame: rows above and below (full table width) and columns left and right (frame height).
+// The band sizes are picked so the table takes the screen's shape (`aspect` = width / height); every row gets its share
+// of pieces, spaced evenly along it, so the ring looks even on all four sides with no empty band.
 function ringSlots(puz, n, aspect) {
-  const L = lattice(puz), { mx, my, sx, sy } = L;
+  const { W, H, cw, ch, pad } = puz, sx = cw + pad * 1.5, sy = ch + pad * 1.5, g = pad * 1.1;
   let best = null;
-  for (let rx = 1; rx <= 40; rx++) for (let ry = 1; ry <= 40; ry++) {   // always at least one ring on every side, like tanggle
-    const cols = mx + 2 * rx - 1, rows = my + 2 * ry - 1, cap = cols * rows - (mx - 1) * (my - 1) * 1;
+  for (let ka = 1; ka <= 40; ka++) for (let kb = 1; kb <= 40; kb++) {
+    const w = W + 2 * (g + kb * sx), h = H + 2 * (g + ka * sy);
+    const perRow = Math.floor((w + pad * 1.5) / sx), perCol = Math.floor((H + pad * 1.5) / sy), cap = 2 * ka * perRow + 2 * kb * perCol;
     if (cap < n) continue;
-    const w = (cols + 1) * sx, h = (rows + 1) * sy, score = Math.abs(Math.log(w / h / aspect)) + (cap - n) / Math.max(n, 8) * 0.6;
-    if (!best || score < best.score) best = { rx, ry, score };
+    const score = Math.abs(Math.log(w / h / aspect)) + ((cap - n) / Math.max(n, 8)) * (aspect < 1 ? 0.3 : 0.8);   // tall phones: fill the height, rows a bit looser
+    if (!best || score < best.score) best = { ka, kb, w, perRow, perCol, cap, score };
   }
-  best ??= { rx: 1, ry: 1 };
+  const { ka, kb, w, perRow, perCol, cap } = best;
+  // lines: [x0, y0, dx, dy, length, capacity] for each row/column, inner ones first
+  const lines = [], x0 = -g - kb * sx + pad * 0.25;
+  for (let r = 0; r < ka; r++) {
+    lines.push({ x: x0, y: -g - (r + 1) * sy + pad * 0.75, h: true, len: w - pad * 0.5, cap: perRow });
+    lines.push({ x: x0, y: H + g + r * sy + pad * 0.75, h: true, len: w - pad * 0.5, cap: perRow });
+  }
+  for (let c = 0; c < kb; c++) {
+    lines.push({ x: -g - (c + 1) * sx + pad * 0.75, y: 0, h: false, len: H, cap: perCol });
+    lines.push({ x: W + g + c * sx + pad * 0.75, y: 0, h: false, len: H, cap: perCol });
+  }
+  // share of pieces per line (largest remainder), then evenly spaced along it
+  const share = lines.map((l) => (l.cap * n) / cap), cnt = share.map(Math.floor);
+  let left = n - cnt.reduce((a, b) => a + b, 0);
+  share.map((v, k) => [v - cnt[k], k]).sort((a, b) => b[0] - a[0]).slice(0, left).forEach(([, k]) => cnt[k]++);
   const out = [];
-  for (let j = 1 - best.rx; j <= mx + best.rx - 1; j++) for (let i = 1 - best.ry; i <= my + best.ry - 1; i++) {
-    const ringX = j <= 0 ? 1 - j : j >= mx ? j - mx + 1 : 0, ringY = i <= 0 ? 1 - i : i >= my ? i - my + 1 : 0;
-    if (!ringX && !ringY) continue;
-    const [x, y] = L.at(j, i);
-    // c: distance of the slot's centre from the frame's centre (so a part-filled outer ring stays symmetric)
-    out.push({ x, y, d: Math.max(ringX / Math.max(1, best.rx), ringY / Math.max(1, best.ry)), c: Math.hypot(x + puz.cw / 2 - puz.W / 2, y + puz.ch / 2 - puz.H / 2) });
-  }
-  out.sort((a, b) => a.d - b.d || a.c - b.c);
-  return out.slice(0, n).map((q) => [q.x, q.y]);
+  lines.forEach((l, k) => {
+    const m = cnt[k], size = l.h ? cw : ch;
+    for (let q = 0; q < m; q++) {
+      const t = ((q + 0.5) * l.len) / m - size / 2;
+      out.push(l.h ? [l.x + t, l.y] : [l.x, l.y + t]);
+    }
+  });
+  return out;
 }
 // slots in the zones the player picked (3 x 3 around and over the frame: 0 = NW ... 4 = centre ... 8 = SE)
 function zoneSlots(puz, zones, n) {
@@ -221,7 +237,7 @@ class Desk extends Phaser.Scene {
   // (on phones the progress sits under it, so that counts too)
   hudH() {
     const t = document.querySelector(".tools")?.getBoundingClientRect().bottom ?? 0, h = document.querySelector(".hud")?.getBoundingClientRect() ?? { bottom: 0, left: 1e9 };
-    return (Math.max(t, h.left < innerWidth * 0.55 || innerWidth <= 700 ? h.bottom : 0) + 10) * DPR;
+    return (Math.max(t, h.left < innerWidth * 0.55 || innerWidth <= 700 ? h.bottom : 0) + 22) * DPR;
   }
   aspect() { const cam = this.cameras.main; return cam.width / Math.max(1, cam.height - this.hudH()); }
   // everything on the table: the frame and every piece
@@ -236,10 +252,12 @@ class Desk extends Phaser.Scene {
     return Math.min(cam.width / (rect.x1 - rect.x0), (cam.height - this.hudH()) / (rect.y1 - rect.y0));
   }
   zoomRange() { const f = this.fitZoom(); return [f * 0.5, Math.max(f * 2.5, (260 * DPR) / this.puz.cw)]; }
-  fit(animate, rect = this.tableRect()) {
-    const cam = this.cameras.main, z = this.fitZoom(rect);
+  // `below`: screen px kept free at the bottom (the finish card), so the picture sits above it
+  fit(animate, rect = this.tableRect(), below = 0) {
+    const cam = this.cameras.main, hb = this.hudH() + below * DPR;
+    const z = Math.min(cam.width / (rect.x1 - rect.x0), (cam.height - hb) / (rect.y1 - rect.y0));
     this.stopGlide();
-    const cx = (rect.x0 + rect.x1) / 2, cy = (rect.y0 + rect.y1) / 2 - this.hudH() / (2 * z);
+    const cx = (rect.x0 + rect.x1) / 2, cy = (rect.y0 + rect.y1) / 2 - (this.hudH() - below * DPR) / (2 * z);
     if (!animate || REDUCED) { cam.setZoom(z); cam.centerOn(cx, cy); this.syncAll(); return; }
     this.tweens.add({ targets: cam, zoom: z, scrollX: cx - cam.width / 2, scrollY: cy - cam.height / 2, duration: 700, ease: "Sine.easeInOut" });
   }
@@ -553,8 +571,7 @@ class Desk extends Phaser.Scene {
       this.tweens.add({ targets: o, t: 1, duration: REDUCED ? 0 : 600, ease: "Sine.easeInOut", onUpdate: () => { moveGroup(b, 0, o.x + dx * o.t - b.x[0], o.y + dy * o.t - b.y[0]); this.sync(0); }, onComplete: () => ui.progress(this) });
     }
     const m = 0.06;
-    this.finishRect = { x0: -W * m - pad, x1: W * (1 + m) + pad, y0: -H * m - pad, y1: H * (1 + m) + pad + H * 0.32 };   // room for the card below
-    this.fit(true, this.finishRect);
+    this.finishRect = { x0: -W * m - pad, x1: W * (1 + m) + pad, y0: -H * m - pad, y1: H * (1 + m) + pad };
     this.updateGlow();
     this.tweens.add({ targets: this.shadows, alpha: 0.12, duration: 600 });
     audio.play("click");
@@ -563,6 +580,7 @@ class Desk extends Phaser.Scene {
     this.tweens.killTweensOf(this.ghost);
     this.tweens.add({ targets: this.ghost, alpha: GHOST_DONE, delay: REDUCED ? 0 : 500, duration: REDUCED ? 0 : 1100, ease: "Sine.easeInOut" });
     ui.finished(this, this.clock.base);
+    this.fit(true, this.finishRect, ui.cardSpace());   // after the card is filled in, so it can be measured
     if (!REDUCED && ui.opts.confetti) this.time.delayedCall(500, () => confetti());
     this.saveNow();
     lib.addToGallery({ ref: this.item.ref, title: this.item.title, game: this.item.game, pieces: this.puz.pieces.length,
@@ -627,7 +645,7 @@ class Desk extends Phaser.Scene {
     this.rot = realRot;
     this.syncAll();
     for (let i = 0; i < n; i++) this.shadows[i].setAlpha(0.12);
-    this.fit(true, this.finishRect);
+    this.fit(true, this.finishRect, ui.cardSpace());
     this.tweens.add({ targets: this.ghost, alpha: GHOST_DONE, delay: REDUCED ? 0 : 400, duration: REDUCED ? 0 : 900 });
     this.replaying = false;
     window.pdEvents?.push({ t: "timelapse", events: evs.length });
@@ -964,7 +982,7 @@ const ui = {
     const iw = img.naturalWidth || img.width || 4, ih = img.naturalHeight || img.height || 3;
     if (this.cropRef !== this.choice || !this.crop) { this.cropRef = this.choice; this.crop = clampCrop({ x: 0, y: 0, w: 1, h: 1 }, iw, ih, "center"); }
     const cr = this.crop, pw = cr.w * iw, ph = cr.h * ih, { cols, rows } = gridFor(n, pw, ph);
-    const box = c.parentElement.getBoundingClientRect(), maxW = Math.max(200, box.width), maxH = Math.max(140, Math.min(innerHeight * 0.42, 420));
+    const box = c.parentElement.getBoundingClientRect(), maxW = Math.max(200, box.width), maxH = Math.max(150, Math.min(innerHeight * 0.48, 460));
     const scale = Math.min(maxW / iw, maxH / ih), cssW = Math.round(iw * scale), cssH = Math.round(ih * scale), k = Math.min(DPR * 1.25, 2.5);
     c.style.width = `${cssW}px`; c.style.height = `${cssH}px`;
     c.width = Math.round(cssW * k); c.height = Math.round(cssH * k);
@@ -975,23 +993,24 @@ const ui = {
     g.fillRect(0, 0, w, y0); g.fillRect(0, y0 + ch, w, h - y0 - ch); g.fillRect(0, y0, x0, ch); g.fillRect(x0 + cw, y0, w - x0 - cw, ch);
     const puz = cut(cw, ch, cols, rows, this.pickSeed ?? 1), path = new Path2D();
     for (const p of puz.pieces) trace(path, p.outline, -x0, -y0);
+    // cut lines: a dark ink line under a cream one, so they read on light and dark pictures alike
     g.lineJoin = "round";
-    g.lineWidth = Math.max(1.4, k * 1.5); g.strokeStyle = "rgba(60,30,10,.5)"; g.stroke(path);
-    g.lineWidth = Math.max(0.7, k * 0.75); g.strokeStyle = "rgba(255,250,240,.95)"; g.stroke(path);
-    if (!fullCrop(cr)) {   // crop frame + corner handles
-      g.setLineDash([6 * k, 4 * k]); g.lineWidth = 2 * k; g.strokeStyle = "#fff8ee"; g.strokeRect(x0, y0, cw, ch); g.setLineDash([]);
-    }
-    const hs = 7 * k;
-    for (const [hx, hy] of [[x0, y0], [x0 + cw, y0], [x0, y0 + ch], [x0 + cw, y0 + ch]]) {
-      g.fillStyle = "#ff9db4"; g.strokeStyle = "#7a4a2e"; g.lineWidth = 2 * k;
-      g.beginPath(); g.arc(hx, hy, hs, 0, Math.PI * 2); g.fill(); g.stroke();
+    g.lineWidth = 3.2 * k; g.strokeStyle = "rgba(60,30,10,.6)"; g.stroke(path);
+    g.lineWidth = 1.5 * k; g.strokeStyle = "rgba(255,250,240,1)"; g.stroke(path);
+    // crop box: dashed frame with corner and edge handles
+    g.lineWidth = 2.5 * k; g.strokeStyle = "#5a3420"; g.strokeRect(x0, y0, cw, ch);
+    g.setLineDash([7 * k, 5 * k]); g.lineWidth = 2.5 * k; g.strokeStyle = "#fff8ee"; g.strokeRect(x0, y0, cw, ch); g.setLineDash([]);
+    const hs = 6.5 * k;
+    for (const [hx, hy] of cropHandles(x0, y0, cw, ch)) {
+      g.fillStyle = "#fff8ee"; g.strokeStyle = "#5a3420"; g.lineWidth = 2.5 * k;
+      g.fillRect(hx - hs, hy - hs, hs * 2, hs * 2); g.strokeRect(hx - hs, hy - hs, hs * 2, hs * 2);
     }
     // how sharp: picture px per piece at the size the puzzle is cut from
     const px = (LONG * Math.min(pw / cols, ph / rows)) / Math.max(pw, ph);
     const quality = px >= 110 ? "excellent" : px >= 70 ? "good" : px >= 45 ? "okay" : "low";
     $("cutText").innerHTML = "";
     $("cutText").append("Puzzle will be ", Object.assign(document.createElement("b"), { textContent: `${cols * rows} pieces` }), ` · ${cols} × ${rows} · quality ${quality}`);
-    $("cutNote").textContent = TOUCH && n > PHONE_MAX ? "Very tiny pieces on a phone." : cols * rows >= 500 ? "A big one: take your time." : "Drag the corners to crop the picture.";
+    $("cutNote").textContent = TOUCH && n > PHONE_MAX ? "Very tiny pieces on a phone." : cols * rows >= 500 ? "A big one: take your time." : "Drag the box or its handles to crop the picture.";
     $("pickTitle").textContent = item.title;
   },
   initCrop() {
@@ -1001,9 +1020,8 @@ const ui = {
     const at = (e) => { const r = c.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height, r]; };
     wrap.addEventListener("pointerdown", (e) => {
       if (!this.crop || !this.cutView) return;
-      const [u, v, r] = at(e), cr = this.crop, near = 18 / r.width, nearV = 18 / r.height;
-      const corners = [[cr.x, cr.y], [cr.x + cr.w, cr.y], [cr.x, cr.y + cr.h], [cr.x + cr.w, cr.y + cr.h]];
-      const k = corners.findIndex(([x, y]) => Math.abs(u - x) < near && Math.abs(v - y) < nearV);
+      const [u, v, r] = at(e), cr = this.crop, near = 20 / r.width, nearV = 20 / r.height;
+      const k = cropHandles(cr.x, cr.y, cr.w, cr.h).findIndex(([x, y]) => Math.abs(u - x) < near && Math.abs(v - y) < nearV);
       if (k < 0 && !(u > cr.x && u < cr.x + cr.w && v > cr.y && v < cr.y + cr.h)) return;
       e.preventDefault(); wrap.setPointerCapture(e.pointerId);
       g = { k, u, v, c0: { ...cr } };
@@ -1014,11 +1032,12 @@ const ui = {
       let n;
       if (g.k < 0) n = { ...o, x: Math.min(1 - o.w, Math.max(0, o.x + du)), y: Math.min(1 - o.h, Math.max(0, o.y + dv)) };
       else {
-        const left = g.k === 0 || g.k === 2, top = g.k < 2;
+        // handles: 0 TL, 1 TR, 2 BL, 3 BR, 4 top, 5 bottom, 6 left, 7 right
+        const H8 = [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, -1], [0, 1], [-1, 0], [1, 0]][g.k];
         let x0 = o.x, y0 = o.y, x1 = o.x + o.w, y1 = o.y + o.h;
-        if (left) x0 = Math.min(x1 - 0.15, Math.max(0, x0 + du)); else x1 = Math.max(x0 + 0.15, Math.min(1, x1 + du));
-        if (top) y0 = Math.min(y1 - 0.15, Math.max(0, y0 + dv)); else y1 = Math.max(y0 + 0.15, Math.min(1, y1 + dv));
-        n = clampCrop({ x: x0, y: y0, w: x1 - x0, h: y1 - y0 }, iw, ih, g.k);
+        if (H8[0] < 0) x0 = Math.min(x1 - 0.15, Math.max(0, x0 + du)); else if (H8[0] > 0) x1 = Math.max(x0 + 0.15, Math.min(1, x1 + du));
+        if (H8[1] < 0) y0 = Math.min(y1 - 0.15, Math.max(0, y0 + dv)); else if (H8[1] > 0) y1 = Math.max(y0 + 0.15, Math.min(1, y1 + dv));
+        n = clampCrop({ x: x0, y: y0, w: x1 - x0, h: y1 - y0 }, iw, ih, g.k < 4 ? g.k : "center");
       }
       this.crop = n;
       cancelAnimationFrame(raf); raf = requestAnimationFrame(() => this.drawCut());
@@ -1077,6 +1096,14 @@ const ui = {
     setTimeout(() => { if ($("warn").hidden) $("done").hidden = false; }, 900);
   },
 };
+// screen px the finish card takes at the bottom (it is measured while hidden), so the finished picture stays in view above it
+ui.cardSpace = () => {
+  const c = $("done"), was = c.hidden;
+  c.style.visibility = "hidden"; c.hidden = false;
+  const h = c.getBoundingClientRect().height;
+  c.hidden = was; c.style.visibility = "";
+  return h + 24;
+};
 ui.replayDone = () => { if ($("warn").hidden && $("picker").hidden) $("done").hidden = false; };
 
 // Preview window: drag it by its title bar, resize from the corner; the × closes it. Position + size are remembered.
@@ -1113,6 +1140,7 @@ ui.placePreview = function () {
 };
 
 // crop helpers (0..1 of the picture): full = no crop; the picked part keeps an aspect between 1:2 and 2:1, like the puzzle
+const cropHandles = (x, y, w, h) => [[x, y], [x + w, y], [x, y + h], [x + w, y + h], [x + w / 2, y], [x + w / 2, y + h], [x, y + h / 2], [x + w, y + h / 2]];
 const fullCrop = (c) => !c || (c.x <= 0.001 && c.y <= 0.001 && c.w >= 0.999 && c.h >= 0.999);
 function clampCrop(c, iw, ih, anchor) {
   let { x, y, w, h } = c;
@@ -1132,13 +1160,14 @@ function thumbFor(item) {
   return thumbs.get(item.ref);
 }
 
-// Confetti: two paper poppers from the bottom corners, Pieceful pastels with a brown pencil edge (~3.5 s)
+// Confetti: two paper poppers from the bottom corners, Pieceful pastels with a brown pencil edge (~5.5 s)
 function confetti() {
   const c = $("confetti"), g = c.getContext("2d"), W = (c.width = innerWidth * DPR), H = (c.height = innerHeight * DPR);
   const cols = ["#ff9db4", "#ffc9a8", "#cdb8f0", "#a8e0c4", "#ffe08a", "#fff8ee"], r = Math.random;
   const bits = Array.from({ length: 160 }, (_, k) => {
     const left = k % 2 === 0, a = (left ? -1 : 1) * (0.25 + r() * 0.5), sp = (12 + r() * 10) * DPR * Math.min(1.4, Math.max(0.7, H / (900 * DPR)));
-    return { x: left ? 0 : W, y: H, vx: (left ? 1 : -1) * Math.cos(Math.abs(a) * 1.4) * sp * 0.55, vy: -sp, a: r() * 6.3, va: (r() - 0.5) * 0.35,
+    return { x: left ? 0 : W, y: H, vx: (left ? 1 : -1) * Math.cos(Math.abs(a) * 1.4) * sp * 0.55 * Math.min(1, W / (1300 * DPR)), vy: -sp,   // narrow screens: less sideways, so they stay on screen
+      a: r() * 6.3, va: (r() - 0.5) * 0.35,
       w: (6 + r() * 7) * DPR, h: (4 + r() * 5) * DPR, c: cols[(r() * cols.length) | 0] };
   });
   c.hidden = false;
@@ -1146,16 +1175,16 @@ function confetti() {
   const frame = (now) => {
     const t = now - t0;
     g.clearRect(0, 0, W, H);
-    g.globalAlpha = t > 2700 ? Math.max(0, 1 - (t - 2700) / 800) : 1;
+    g.globalAlpha = t > 4800 ? Math.max(0, 1 - (t - 4800) / 900) : 1;
     for (const b of bits) {
-      b.vy += 0.32 * DPR; b.vx *= 0.985; b.vy *= 0.985;
+      b.vy += (b.vy > 1.6 * DPR ? 0.02 : 0.3) * DPR; b.vx *= 0.985; b.vy *= 0.985;   // pops up, then flutters down slowly
       b.x += b.vx + Math.sin(t / 260 + b.a) * 0.5 * DPR; b.y += b.vy; b.a += b.va;
       g.save(); g.translate(b.x, b.y); g.rotate(b.a); g.scale(1, Math.cos(b.a * 1.7));
       g.fillStyle = b.c; g.fillRect(-b.w / 2, -b.h / 2, b.w, b.h);
       g.lineWidth = DPR; g.strokeStyle = "rgba(122,74,46,.55)"; g.strokeRect(-b.w / 2, -b.h / 2, b.w, b.h);
       g.restore();
     }
-    if (t < 3500) requestAnimationFrame(frame); else { g.clearRect(0, 0, W, H); c.hidden = true; }
+    if (t < 5700) requestAnimationFrame(frame); else { g.clearRect(0, 0, W, H); c.hidden = true; }
   };
   requestAnimationFrame(frame);
 }
