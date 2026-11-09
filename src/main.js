@@ -745,7 +745,7 @@ const ui = {
       el.oninput = () => { audio.unlock(); audio.setVolume(kind, Number(el.value) / 100); show(); };
       show();
     }
-    initLayout();
+    initRail();
     this.initPreviewBox();
     this.initPicker();
     this.initMenus();
@@ -818,12 +818,12 @@ const ui = {
     addEventListener("pagehide", () => desk()?.saveNow());
   },
 
-  // ---- toolbar menus: Organize, table colour; collapse; fullscreen ----
+  // ---- rail menus: Organize, table colour, More (phone); fullscreen ----
   initMenus() {
-    const menus = { organizeBtn: "organize", deskBtn: "deskPop", ...($("moreBtn") ? { moreBtn: "moreSheet" } : {}) };
+    const menus = { organizeBtn: "organize", deskBtn: "deskPop", ...($("moreBtn") ? { moreBtn: "moreSheet" } : {}) };   // (More only on phones)
     for (const [btn, id] of Object.entries(menus)) $(btn).onclick = () => { const open = $(id).hidden; this.closeMenus(); if (open) this.openMenu(btn, id); };
     addEventListener("pointerdown", (e) => {
-      if (e.target.closest?.(".menu, .tools, .dock")) return;
+      if (e.target.closest?.(".menu, .dock")) return;
       this.closeMenus();
     }, true);
     for (const b of document.querySelectorAll("#organize button")) b.addEventListener("click", () => this.closeMenus());
@@ -844,14 +844,14 @@ const ui = {
     $("zoneGo").onclick = () => { $("zones").hidden = true; desk()?.toZones(this.zones, false); };
     $("zoneMix").onclick = () => { $("zones").hidden = true; desk()?.toZones(this.zones, true); };
     $("zoneCancel").onclick = () => { $("zones").hidden = true; };
-    // collapse the toolbar to a small tab (like tanggle's chevron)
-    $("collapseBtn").onclick = () => { const c = document.querySelector(".tools").classList.toggle("collapsed"); $("collapseBtn").setAttribute("aria-expanded", String(!c)); this.closeMenus(); };
     const fs = document.fullscreenEnabled;
     $("fullBtn").hidden = !fs;
     $("fullBtn").onclick = () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen?.().catch(() => {}); };
   },
   openMenu(btn, id) {
-    const m = $(id), b = $(btn).getBoundingClientRect();
+    const m = $(id);
+    let b = $(btn).getBoundingClientRect();
+    if (!b.width && $("moreBtn")) b = $("moreBtn").getBoundingClientRect();   // opened from inside More (phone)
     m.hidden = false; $(btn).classList.add("on");
     const W = m.offsetWidth, H = m.offsetHeight, clampX = (x) => Math.max(8, Math.min(innerWidth - W - 8, x)), clampY = (y) => Math.max(8, Math.min(innerHeight - H - 8, y));
     // next to the button, on the side with room: right of a left rail, left of a right rail, above a bottom dock, else below
@@ -1126,70 +1126,55 @@ const ui = {
 ui.cardSpace = () => {
   const c = $("done"), was = c.hidden;
   c.style.visibility = "hidden"; c.hidden = false;
-  const h = c.getBoundingClientRect().height;
+  const top = c.getBoundingClientRect().top;
   c.hidden = was; c.style.visibility = "";
-  return h + 24;
+  return innerHeight - top + 16;
 };
-// ---- layout options A/B/C (?layout=a|b|c, kept): same tools, Pieceful's own placement ----
-// A "Café rail": a rail on the left, progress as a latte cup that fills; phone: bottom tab bar with the cup raised in the middle
-// B "Recipe card": progress as the picture card filling with colour (bottom left, tap = preview); tools in a corner tray
-// C "Shop sign": a hanging café sign with the name and a row of piece pips; tools on a menu board at the right;
-//   phone: a thumb stack at the bottom right
-const SHORT = { new: "New", galleryBtn: "Gallery", organizeBtn: "Sort", previewBtn: "Peek", deskBtn: "Table", settingsBtn: "Settings", fullBtn: "Full screen",
+// ---- the café rail (Angel's pick, option A) ----
+// Desktop: a rail on the left with a latte cup that fills as pieces go into the frame, then the tools in labelled groups.
+// Phone: a tab bar at the bottom (thumb reach) with the cup raised in the middle; the rest is in More.
+// The tool buttons live in the hidden .tools holder in index.html and are moved into the rail here.
+const SHORT = { new: "New", galleryBtn: "Gallery", organizeBtn: "Organize", previewBtn: "Peek", deskBtn: "Table", settingsBtn: "Settings", fullBtn: "Full screen",
   quickTidy: "Tidy", quickEdges: "Edges", moreBtn: "More" };
-const PHONE = matchMedia("(max-width: 700px)").matches;
-function initLayout() {
-  const name = (params.get("layout") ?? pref("layout") ?? "").toLowerCase();
-  if (!["a", "b", "c"].includes(name)) return;
-  pref("layout", name);
-  document.body.classList.add(`lay-${name}`, PHONE ? "lay-phone" : "lay-desk");
+const PHONE = matchMedia("(max-width: 700px), (max-height: 500px)").matches;   // phones, portrait or landscape
+function initRail() {
+  document.body.classList.add(PHONE ? "rail-phone" : "rail-desk");
+  new MutationObserver(() => document.body.classList.toggle("done-up", !$("done").hidden && $("done").style.visibility !== "hidden"))
+    .observe($("done"), { attributes: true, attributeFilter: ["hidden", "style"] });
   const mk = (tag, cls, html = "") => Object.assign(document.createElement(tag), { className: cls, innerHTML: html });
-  const quick = (id, from, icon) => { const b = mk("button", "", icon); b.id = id; b.title = $(from).textContent.trim(); b.onclick = () => $(from).click(); return b; };
-  const ic = (sel) => document.querySelector(sel).innerHTML;
+  const svg = (inner) => `<svg viewBox="0 0 24 24" aria-hidden="true">${inner}</svg>`;
+  const make = (id) => {
+    if (id === "quickTidy" || id === "quickEdges") {
+      const from = id === "quickTidy" ? "orgOutside" : "orgEdges", b = mk("button", "", svg($(from).querySelector("svg").innerHTML));
+      b.id = id; b.title = `${$(from).childNodes[1].textContent.trim()} (${$(from).querySelector("kbd").textContent})`; b.onclick = () => $(from).click();
+      return b;
+    }
+    if (id === "moreBtn") { const b = mk("button", "", svg('<circle cx="5.5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="18.5" cy="12" r="1.4"/>')); b.id = id; b.title = "More"; return b; }
+    return $(id);
+  };
   const btn = (id) => {
-    const b = $(id) ?? (id === "quickTidy" ? quick(id, "orgOutside", ic("#orgOutside svg").replace(/^/, "<svg viewBox='0 0 24 24' aria-hidden='true'>") + "</svg>")
-      : id === "quickEdges" ? quick(id, "orgEdges", "<svg viewBox='0 0 24 24' aria-hidden='true'>" + ic("#orgEdges svg") + "</svg>")
-      : Object.assign(mk("button", "", "<svg viewBox='0 0 24 24' aria-hidden='true'><circle cx='5.5' cy='12' r='1.4'/><circle cx='12' cy='12' r='1.4'/><circle cx='18.5' cy='12' r='1.4'/></svg>"), { id }));
+    const b = make(id);
     if (!b.querySelector(".lbl")) b.append(mk("span", "lbl", SHORT[id]));
     b.setAttribute("aria-label", SHORT[id]);
     return b;
   };
-  const group = (title, ids) => { const g = mk("div", "grp"); if (title) g.append(mk("b", "gt", title)); for (const id of ids) g.append(btn(id)); return g; };
+  const group = (title, ids) => { const g = mk("div", "grp"); g.append(mk("b", "gt", title)); for (const id of ids) g.append(btn(id)); return g; };
   const dock = (cls, edge, ...kids) => { const d = mk("div", `dock ${cls}`); d.dataset.edge = edge; d.append(...kids); document.body.append(d); return d; };
-  const more = (ids) => { const m = mk("div", "menu more"); m.id = "moreSheet"; m.hidden = true; m.append(mk("h4", "", "More")); for (const id of ids) { const b = btn(id); b.classList.add("item"); m.append(b); } document.body.append(m); m.addEventListener("click", () => ui.closeMenus()); };
-  const cup = () => mk("div", "cup", `<svg viewBox="0 0 64 64" aria-hidden="true"><defs><clipPath id="cupIn"><path d="M12 18h34l-3 31a6 6 0 0 1-6 5H21a6 6 0 0 1-6-5z"/></clipPath></defs>
+  const cup = mk("div", "cup", `<svg viewBox="0 0 64 64" aria-hidden="true"><defs><clipPath id="cupIn"><path d="M12 18h34l-3 31a6 6 0 0 1-6 5H21a6 6 0 0 1-6-5z"/></clipPath></defs>
     <path d="M23 6c-2 3 2 4 0 8M31 4c-2 3 2 4 0 8M39 6c-2 3 2 4 0 8" class="steam"/>
     <g clip-path="url(#cupIn)"><rect x="8" y="14" width="44" height="44" fill="#fffaf2"/><rect class="latte" x="8" y="14" width="44" height="44" fill="#d8a77c"/><rect class="foam" x="8" y="14" width="44" height="5" fill="#fff1dc"/></g>
     <path d="M12 18h34l-3 31a6 6 0 0 1-6 5H21a6 6 0 0 1-6-5z" class="outline"/><path d="M46 24h3a6 6 0 0 1 0 12h-4.2" class="outline"/></svg><span class="prog-n"></span>`);
-  if (name === "a") {
-    const c = cup();
-    if (PHONE) {
-      dock("a-bar", "bottom", btn("quickTidy"), btn("quickEdges"), c, btn("previewBtn"), btn("moreBtn"));
-      more(["new", "organizeBtn", "deskBtn", "galleryBtn", "settingsBtn", "fullBtn"]);
-    } else dock("a-rail", "left", c, mk("span", "prog-name"), group("Sort", ["quickTidy", "quickEdges", "organizeBtn"]), group("View", ["previewBtn", "deskBtn", "fullBtn"]),
-      group("Puzzle", ["new", "galleryBtn", "settingsBtn"]));
-  }
-  if (name === "b") {
-    const card = mk("button", "pcard", `<span class="pic"><img class="grey" alt=""><img class="col" alt=""></span><span class="cap"><span class="prog-name"></span><b class="prog-n"></b></span>`);
-    card.id = "progCard"; card.title = "Your picture fills with colour as you go. Tap to peek.";
-    card.onclick = () => $("previewBtn").click();
-    dock("b-card", PHONE ? "bottom" : "left", card);
-    if (PHONE) { dock("b-tray", "bottom", btn("quickTidy"), btn("quickEdges"), btn("organizeBtn"), btn("moreBtn")); more(["previewBtn", "deskBtn", "new", "galleryBtn", "settingsBtn", "fullBtn"]); }
-    else dock("b-tray", "bottom", group("", ["quickTidy", "quickEdges", "organizeBtn"]), group("", ["previewBtn", "deskBtn", "fullBtn"]), group("", ["new", "galleryBtn", "settingsBtn"]));
-  }
-  if (name === "c") {
-    const sign = mk("div", "sign", `<span class="rope"></span><span class="board"><span class="prog-name"></span><span class="pips">${'<i></i>'.repeat(10)}</span><span class="prog-n"></span></span>`);
-    dock("c-sign", "top", sign);
-    if (PHONE) { dock("c-stack", "bottom", btn("moreBtn"), btn("previewBtn"), btn("quickTidy"), btn("quickEdges")); more(["organizeBtn", "deskBtn", "new", "galleryBtn", "settingsBtn", "fullBtn"]); }
-    else dock("c-board", "right", group("Sort", ["quickTidy", "quickEdges", "organizeBtn"]), group("View", ["previewBtn", "deskBtn", "fullBtn"]), group("Puzzle", ["new", "galleryBtn", "settingsBtn"]));
-  }
-  // the progress picture (B) and pips (C) follow --p
-  new MutationObserver(() => {
-    const p = Number(getComputedStyle(document.documentElement).getPropertyValue("--p")) || 0;
-    document.querySelectorAll(".pips i").forEach((e, k) => e.classList.toggle("on", k < Math.round(p * 10)));
-  }).observe(document.documentElement, { attributes: true, attributeFilter: ["style"] });
-  const src = () => { for (const im of document.querySelectorAll(".pcard img")) im.src = $("previewImg").src; };
-  new MutationObserver(src).observe($("previewImg"), { attributes: true, attributeFilter: ["src"] });
+  cup.title = "Pieces in the frame"; cup.setAttribute("role", "img");
+  if (PHONE) {
+    dock("a-bar", "bottom", btn("quickTidy"), btn("quickEdges"), cup, btn("previewBtn"), btn("moreBtn"));
+    const m = mk("div", "menu more"); m.id = "moreSheet"; m.hidden = true;
+    const sec = (title, ids) => { m.append(mk("h4", "", title)); for (const id of ids) { const b = btn(id); b.classList.add("item"); m.append(b); } };
+    sec("Sort", ["organizeBtn"]); sec("View", ["deskBtn", "fullBtn"]); sec("Puzzle", ["new", "galleryBtn", "settingsBtn"]);
+    document.body.append(m);
+    // a pick in More closes More (a button that opens its own menu then opens it on top)
+    m.addEventListener("click", () => { m.hidden = true; $("moreBtn").classList.remove("on"); });
+  } else dock("a-rail", "left", cup, mk("span", "prog-name"), group("Sort", ["quickTidy", "quickEdges", "organizeBtn"]), group("View", ["previewBtn", "deskBtn", "fullBtn"]),
+    group("Puzzle", ["new", "galleryBtn", "settingsBtn"]));
 }
 ui.replayDone = () => { if ($("warn").hidden && $("picker").hidden) $("done").hidden = false; };
 
@@ -1217,12 +1202,16 @@ ui.initPreviewBox = function () {
   box.addEventListener("pointercancel", end);
 };
 ui.placePreview = function () {
-  const box = $("preview"), top = document.querySelector(".tools").getBoundingClientRect().bottom + 12;
+  const box = $("preview"), top = 14;
   let p = null;
   try { p = JSON.parse(pref("previewBox") ?? "null"); } catch {}
-  const w = p ? Math.max(160, Math.min(innerWidth - 16, p.w)) : Math.min(380, innerWidth - 24);
+  // never taller than the space above the phone tab bar
+  const im = $("previewImg"), ar = im.naturalWidth ? im.naturalHeight / im.naturalWidth : 0.75;
+  const floor = document.querySelector(".a-bar")?.getBoundingClientRect().top ?? innerHeight, maxW = Math.max(160, (floor - top - 14 - 44) / ar);
+  const w = Math.min(maxW, p ? Math.max(160, Math.min(innerWidth - 16, p.w)) : Math.min(380, innerWidth - 24));
   box.style.width = `${w}px`;
-  box.style.left = `${p ? Math.max(0, Math.min(innerWidth - 60, p.x)) : Math.round((innerWidth - w) / 2)}px`;
+  const railR = document.querySelector(".a-rail")?.getBoundingClientRect().right ?? 0;
+  box.style.left = `${p ? Math.max(0, Math.min(innerWidth - 60, p.x)) : Math.round(Math.max(railR + 12, (innerWidth - w) / 2))}px`;
   box.style.top = `${p ? Math.max(0, Math.min(innerHeight - 60, p.y)) : top}px`;
 };
 

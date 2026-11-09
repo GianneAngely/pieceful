@@ -57,7 +57,7 @@ try {
   };
   const t_ev_click = async (sel) => { await ev(`document.querySelector(${JSON.stringify(sel)}).click(), 1`); await sleep(300); };
   const click = async (id) => {
-    if (await ev(`document.getElementById('more')?.contains(document.getElementById('${id}')) && document.getElementById('more').hidden`)) await click("moreBtn");   // compact toolbar: open the ⋯ menu
+    if (await ev(`!!document.getElementById('moreSheet')?.contains(document.getElementById('${id}')) && document.getElementById('moreSheet').hidden`)) await click("moreBtn");   // phone: open More first
     const [x, y] = await ev(`(() => { const r = document.getElementById('${id}').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
     if (mobile) { await touch("touchStart", [[x, y]]); await touch("touchEnd", []); }
     else { await mouse("mousePressed", x, y); await mouse("mouseReleased", x, y, 0); }
