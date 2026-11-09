@@ -58,6 +58,7 @@ try {
   const drag = async ([x0, y0], [x1, y1]) => {
     if (mobile) {
       await send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: x0, y: y0, id: 1 }] });
+      y1 += await ev("pd.touchLift()");   // the game lifts a finger-held piece above the fingertip
       for (let k = 1; k <= 6; k++) await send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x0 + (x1 - x0) * k / 6, y: y0 + (y1 - y0) * k / 6, id: 1 }] });
       await send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
     } else {

@@ -65,7 +65,7 @@ function scatterSlots(puz, portrait, r) {
       if (x + sx < -pad || x > W + pad || y + sy < -pad || y > H + pad) slots.push([x + pad * 0.7, y + pad * 0.7]);
     if (slots.length >= puz.pieces.length) break;
   }
-  for (let i = slots.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [slots[i], slots[j]] = [slots[j], slots[i]]; }
+  if (r) for (let i = slots.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [slots[i], slots[j]] = [slots[j], slots[i]]; }
   return { slots, table: t };
 }
 
@@ -94,7 +94,7 @@ class Desk extends Phaser.Scene {
   constructor() { super("desk"); }
 
   preload() {
-    for (const name of ["tray", "paper", "frame", "washi-0", "washi-1"]) if (!this.textures.exists(name)) this.load.image(name, `assets/art/${name}.webp`);
+    for (const name of ["tray", "paper", "frame", "washi-0", "washi-1", "cat", "mug", "plant", "pencils"]) if (!this.textures.exists(name)) this.load.image(name, `assets/art/${name}.webp`);
     if (!this.textures.exists("desk-wood")) this.load.image("desk-wood", "assets/art/desk-wood.jpg");
   }
 
@@ -188,15 +188,27 @@ class Desk extends Phaser.Scene {
   // Cake Tower style desk art from Flow (tools/process_art.py): wood planks, a paper sheet with washi tape under the
   // build zone, wooden trays. Paper, trays and the finish frame are NineSlices so they stretch to any size.
   drawDesk() {
-    const v = this.view, { W, H, pad } = this.puz, L = Math.max(W, H), s = Math.min(this.puz.cw, this.puz.ch);
+    const v = this.views.open, { W, H, pad } = this.puz, L = Math.max(W, H), s = Math.min(this.puz.cw, this.puz.ch);
     // wood tiles over the view and the zoomed-out margin, mirrored every other tile so the edges meet seamlessly
     // (a TileSprite would allocate a world-sized canvas)
     this.woodTiles = [];
-    const tw = L * 1.1, span = Math.max(v.x1 - v.x0, v.y1 - v.y0), cx = (v.x0 + v.x1) / 2, cy = (v.y0 + v.y1) / 2;
+    const tw = L * 1.1, span = Math.max(v.x1 - v.x0, v.y1 - v.y0) * 1.2, cx = (v.x0 + v.x1) / 2, cy = (v.y0 + v.y1) / 2;
     for (let y = Math.floor((cy - span) / tw) * tw; y < cy + span; y += tw)
       for (let x = Math.floor((cx - span) / tw) * tw; x < cx + span; x += tw)
         this.woodTiles.push(this.add.image(x + tw / 2, y + tw / 2, "desk-wood").setScale(tw / 1024).setFlip(Math.round(x / tw) % 2 !== 0, Math.round(y / tw) % 2 !== 0));
     this.setDesk(ui.desk());
+    // desk props (cat, mug, plant, pencils) lie ON the desk at the corners of the play area: drawn under the paper,
+    // trays and pieces, so they can never cover a piece, a tray or a label at any screen size
+    const o = this.views.open;
+    const prop = (key, x, y, w, angle) => {
+      const im = this.textures.get(key).getSourceImage(), k = w / im.width;
+      this.add.image(x + w * 0.02, y + w * 0.04, key).setScale(k).setAngle(angle).setTint(0x3c2410).setAlpha(0.22);   // soft contact shadow
+      this.add.image(x, y, key).setScale(k).setAngle(angle);
+    };
+    prop("cat", o.x0 + L * 0.06, o.y1 + L * 0.04, L * 0.34, 10);
+    prop("mug", o.x1 - L * 0.02, o.y1 + L * 0.03, L * 0.2, -8);
+    prop("plant", o.x1 + L * 0.04, o.y0 - L * 0.01, L * 0.22, 0);
+    prop("pencils", o.x0 - L * 0.02, o.y0 - L * 0.04, L * 0.2, -20);
     // paper sheet under the build zone: soft layered shadow, the sheet, washi tape on two corners
     const g = this.add.graphics(), m = pad * 0.6, k = L / 1024;
     for (let q = 6; q >= 1; q--) g.fillStyle(0x3c2410, 0.035).fillRoundedRect(-m - q * s * 0.02 + s * 0.03, -m - q * s * 0.02 + s * 0.05, W + 2 * m + q * s * 0.04, H + 2 * m + q * s * 0.04, s * 0.08);
@@ -210,9 +222,36 @@ class Desk extends Phaser.Scene {
       const w = t.x1 - t.x0, h = t.y1 - t.y0;
       for (let q = 4; q >= 1; q--) tg.fillStyle(0x3c2410, 0.06).fillRoundedRect(t.x0 - q * rim * 0.3 + rim * 0.3, t.y0 - q * rim * 0.3 + rim * 0.6, w + q * rim * 0.6, h + q * rim * 0.6, pad * 0.45);
       this.trayArt.push(this.add.nineslice(t.x0 + w / 2, t.y0 + h / 2, "tray", null, w / tk, h / tk, 110, 110, 110, 110).setScale(tk));
-      this.trayArt.push(this.add.text(t.x0 + rim * 2.4, t.y1 - rim * 2, n === 0 ? "Edges" : `Tray ${n + 1}`, { fontFamily: "Fredoka, system-ui, sans-serif", fontStyle: "600", fontSize: `${Math.round(s * 0.28)}px`, color: "#7a4a2e" })
-        .setOrigin(0, 1).setAlpha(0.8));
+      // name tag: a cream stationery label clipped onto the tray's top rim (outside the piece area), dark ink,
+      // kept at a readable size on screen by scaleLabels()
+      const fs = Math.round(s * 0.3), text = this.add.text(0, 0, "", { fontFamily: "Fredoka, system-ui, sans-serif", fontStyle: "700", fontSize: `${fs}px`, color: "#4a2814", resolution: 2 }).setOrigin(0, 0.5);
+      const tag = this.add.container(t.x0 + rim * 2.6, t.y0 + rim * 0.4, [this.add.graphics(), text]);
+      tag.setDepth(1e9 - 1);   // always above the pieces filed in the tray
+      tag.fs = fs; tag.maxW = w - rim * 5; tag.name0 = n === 0 ? "Edges" : `Tray ${n + 1}`;
+      t.tag = tag;
+      this.trayArt.push(tag);
     });
+    this.trays.forEach((t) => this.labelTray(t));
+  }
+  labelTray(t) {
+    const tag = t.tag, [g, text] = tag.list, n = t.list.length;
+    text.setText(n ? `${tag.name0} · ${n}` : tag.name0);
+    const px = tag.fs * 0.55, h = tag.fs * 1.5, w = text.width + px * 2, r = h / 2, line = Math.max(2, tag.fs * 0.11);
+    text.setPosition(px, 0);
+    g.clear().fillStyle(0x3c2410, 0.25).fillRoundedRect(line, -h / 2 + line * 1.4, w, h, r)
+      .fillStyle(0xfff8ee, 1).fillRoundedRect(0, -h / 2, w, h, r).lineStyle(line, 0x7a4a2e, 1).strokeRoundedRect(0, -h / 2, w, h, r);
+    tag.w = w;
+    this.scaleLabels();
+  }
+  // tray tags never shrink below ~15 CSS px text on screen (zoomed out, phones) and never grow wider than their tray
+  scaleLabels() {
+    const z = this.cameras.main.zoom;
+    for (const t of this.trays ?? []) {
+      const tag = t.tag;
+      if (!tag?.w) continue;
+      const k = Math.min(Math.max(1, (15 * DPR) / (tag.fs * z)), Math.max(1, tag.maxW / tag.w));
+      tag.setScale(k);
+    }
   }
 
   // ---- camera ----
@@ -277,6 +316,7 @@ class Desk extends Phaser.Scene {
     const seen = new Set();
     for (let i = 0; i < this.sprites.length; i++) { const g = find(this.board, i); if (!seen.has(g)) { seen.add(g); this.sync(i); } }
     this.shadowZoom = this.cameras.main.zoom;
+    this.scaleLabels();
   }
   hit(wx, wy) {
     const { pad, cw, ch, pieces } = this.puz, b = this.board, ctx = hitCtx;
@@ -332,6 +372,7 @@ class Desk extends Phaser.Scene {
       this.sync(i);
     });
     for (const i of t.list) this.raise(i);
+    if (t.tag) this.labelTray(t);
   }
   leaveTray(i) {
     const t = this.trays.find((q) => q.list.includes(i));
@@ -350,6 +391,35 @@ class Desk extends Phaser.Scene {
     return edges.length;
   }
 
+  // HUD button: loose single pieces (not in a tray) glide back into neat rows around the paper
+  tidy() {
+    if (this.finished) return 0;
+    const b = this.board, inTray = new Set(this.trays.flatMap((t) => t.list));
+    const loose = this.puz.pieces.map((p) => p.i).filter((i) => group(b, i).length === 1 && !inTray.has(i));
+    const portrait = this.cameras.main.height > this.cameras.main.width;
+    const { W, H } = this.puz;
+    // the ring of table slots closest to the paper, one per loose piece, so the pieces end up in tidy rows around it
+    const slots = scatterSlots(this.puz, portrait, null).slots
+      .map((q) => [q, Math.max(Math.abs(q[0] + this.puz.cw / 2 - W / 2) / W, Math.abs(q[1] + this.puz.ch / 2 - H / 2) / H)])
+      .sort((a, c) => a[1] - c[1]).slice(0, loose.length).map((q) => q[0]);
+    // nearest free slot for each piece, closest pieces first, so things move as little as possible
+    const cx = this.puz.W / 2, cy = this.puz.H / 2, used = new Set(), from = [], to = [];
+    loose.sort((i, j) => Math.hypot(b.x[i] - cx, b.y[i] - cy) - Math.hypot(b.x[j] - cx, b.y[j] - cy));
+    for (const i of loose) {
+      let best = -1, bd = Infinity;
+      slots.forEach(([x, y], k) => { if (used.has(k)) return; const d = Math.hypot(x - b.x[i], y - b.y[i]); if (d < bd) { bd = d; best = k; } });
+      if (best < 0) break;
+      used.add(best); from.push([i, b.x[i], b.y[i]]); to.push(slots[best]);
+    }
+    for (const [i] of from) this.raise(i);
+    const step = (t) => { from.forEach(([i, x, y], k) => { b.x[i] = x + (to[k][0] - x) * t; b.y[i] = y + (to[k][1] - y) * t; this.sync(i); }); };
+    if (REDUCED) step(1);
+    else { const o = { t: 0 }; this.tweens.add({ targets: o, t: 1, duration: 450, ease: "Cubic.easeInOut", onUpdate: () => step(o.t), onComplete: () => this.saveSoon() }); }
+    audio.play("pick");
+    this.saveSoon();
+    return from.length;
+  }
+
   // ---- input ----
   down(p) {
     if (this.finished) return;
@@ -363,7 +433,8 @@ class Desk extends Phaser.Scene {
     }
     const w = this.toWorld(p.x, p.y), i = this.hit(w.x, w.y);
     if (i >= 0) {
-      this.drag = { i, x: w.x, y: w.y, id: p.id };
+      // finger drags: the piece rises above the fingertip (like tanggle's touch offset) so you can see where it goes
+      this.drag = { i, x: w.x, y: w.y, id: p.id, lift: p.wasTouch ? window.pd.touchLift() * DPR / this.cameras.main.zoom : 0, lifted: 0 };
       this.leaveTray(i);
       this.raise(i);
       this.endLift();
@@ -386,9 +457,10 @@ class Desk extends Phaser.Scene {
       const now = this.toWorld(mid.x, mid.y);
       cam.scrollX += this.pinch.world.x - now.x; cam.scrollY += this.pinch.world.y - now.y;
     } else if (this.drag && p.id === this.drag.id) {
-      const w = this.toWorld(p.x, p.y);
-      moveGroup(this.board, this.drag.i, w.x - this.drag.x, w.y - this.drag.y);
-      this.drag.x = w.x; this.drag.y = w.y;
+      const w = this.toWorld(p.x, p.y), d = this.drag, up = d.lift - d.lifted;
+      d.lifted = d.lift;
+      moveGroup(this.board, d.i, w.x - d.x, w.y - d.y - up);
+      d.x = w.x; d.y = w.y;
       if (this.lift) { this.lift.ax = w.x; this.lift.ay = w.y; }
       this.sync(this.drag.i);
     } else if (this.pan && p.id === this.pan.id) {
@@ -422,6 +494,7 @@ class Desk extends Phaser.Scene {
     }
     this.sync(i);
     window.pdEvents?.push({ t: "drop", i, joined });
+    if (joined) ui.progress(this);
     if (done(this.board)) this.finish();
     this.saveSoon();
   }
@@ -553,6 +626,14 @@ const ui = {
     this.setTimer(pref("timer") === "1");
     $("timerToggle").onclick = () => { this.setTimer($("timer").hidden); pref("timer", $("timer").hidden ? "0" : "1"); };
     $("edges").onclick = () => desk().edgesToTray();
+    $("tidyBtn").onclick = () => desk().tidy();
+    $("fitBtn").onclick = () => desk().fit(true);
+    // keyboard shortcuts (shown in the button tooltips)
+    addEventListener("keydown", (e) => {
+      if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.target.closest?.("input, select") || !desk()) return;
+      const act = { e: () => $("edges").click(), t: () => $("tidyBtn").click(), f: () => $("fitBtn").click(), p: () => $("previewBtn").click(), n: () => $("new").click() }[e.key.toLowerCase()];
+      if (act) { e.preventDefault(); act(); }
+    });
     $("previewBtn").onclick = () => this.setPreview($("preview").hidden);
     $("preview").onclick = () => this.setPreview(false);
     $("warnYes").onclick = () => { $("warn").hidden = true; this.start(...this.pending); };
@@ -598,7 +679,7 @@ const ui = {
     for (const b of document.querySelectorAll("#tracks button")) b.classList.toggle("on", b.dataset.track === audio.track);
     $("sfxOn").checked = audio.on.sfx;
   },
-  setTimer(on) { $("timer").hidden = !on; $("timerToggle").textContent = on ? "Hide timer" : "Show timer"; },
+  setTimer(on) { $("timer").hidden = !on; label("timerToggle", on ? "Hide timer" : "Show timer"); },
   setPreview(on) {
     $("preview").style.top = `${document.querySelector(".bar").getBoundingClientRect().bottom + 10}px`;   // below the HUD, which wraps on phones
     $("preview").hidden = !on; $("previewBtn").classList.toggle("on", on);
@@ -667,12 +748,19 @@ const ui = {
     }
     $("gallery").hidden = false;
   },
-  galleryChanged(list) { $("galleryBtn").textContent = `Gallery (${list.length})`; },
-  traysChanged(s) { $("traysBtn").hidden = !s.drawer; $("traysBtn").textContent = s.traysOpen ? "Hide trays" : "Trays"; },
+  galleryChanged(list) { label("galleryBtn", `Gallery (${list.length})`); },
+  traysChanged(s) { $("traysBtn").hidden = !s.drawer; label("traysBtn", s.traysOpen ? "Hide trays" : "Trays"); $("traysBtn").classList.toggle("on", s.traysOpen); },
+  // joined pieces / all joins, like tanggle's progress counter
+  progress(s) {
+    const n = s.puz.pieces.length, groups = new Set(s.sprites.map((_, i) => find(s.board, i))).size;
+    $("progress").textContent = `${Math.round((100 * (n - groups)) / Math.max(1, n - 1))}%`;
+    $("progress").title = `${n - groups} of ${n - 1} joins made`;
+  },
   newPuzzle(s) {
     $("done").hidden = true;
     $("count").value = String(COUNTS.includes(s.count) ? s.count : $("count").value);
-    $("info").textContent = `${s.item.title} · ${s.puz.pieces.length} pieces`;
+    $("infoTitle").textContent = `${s.item.title} · ${s.puz.pieces.length} pieces`;
+    this.progress(s);
     const c = document.createElement("canvas"), w = 480;
     c.width = w; c.height = Math.round(w * s.puz.H / s.puz.W);
     c.getContext("2d").drawImage(s.puz.img, 0, 0, c.width, c.height);
@@ -695,11 +783,13 @@ function gameLink(g) {
   a.textContent = `Play ${g.name}`;
   return a;
 }
+const label = (id, text) => { const b = $(id); b.querySelector(".lbl").textContent = text; b.title = text; b.setAttribute("aria-label", text); };
 const fmt = (ms) => { const t = Math.floor(ms / 1000); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`; };
 let game;
 const desk = () => game?.scene.getScene("desk");
 
 ui.init();
+try { await document.fonts.load('700 20px "Fredoka"'); } catch {}
 // the page can start at 0x0 (hidden tab, early headless load)
 await new Promise((r) => { const f = () => (innerWidth > 0 && innerHeight > 0 ? r() : requestAnimationFrame(f)); f(); });
 // resume the saved puzzle unless it is finished, ?new is set, or the URL asks for a different one
@@ -734,6 +824,8 @@ window.pd = {
     const p = s.toScreen(b.x[j] + ((i % c) - (j % c)) * b.cw + s.puz.cw / 2, b.y[j] + (((i / c) | 0) - ((j / c) | 0)) * b.ch + s.puz.ch / 2);
     return [p.x / DPR, p.y / DPR];
   },
+  // CSS px a finger drag lifts the piece above the fingertip (tools aim this much lower so pieces land on target)
+  touchLift() { const s = this.scene; return Math.min(s.puz.ch * 0.6 * s.cameras.main.zoom, 44 * DPR) / DPR; },
   tray(k) { const s = this.scene, t = s.trays[k], p = s.toScreen((t.x0 + t.x1) / 2, (t.y0 + t.y1) / 2); return [p.x / DPR, p.y / DPR]; },
   state() {
     const s = this.scene;
