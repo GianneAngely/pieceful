@@ -63,6 +63,12 @@ export async function launch({ width, height, mobile = false, root }) {
       }
       await sleep(30);
     },
+    // tap / click at a point (CSS px)
+    async tap0([x, y]) {
+      if (mobile) { await touch("touchStart", [[x, y]]); await touch("touchEnd", []); }
+      else { await mouse("mouseMoved", x, y, 0); await mouse("mousePressed", x, y); await mouse("mouseReleased", x, y, 0); }
+      await sleep(60);
+    },
     async tap(selector) {
       const at = await ev(`(() => { const e = document.querySelector(${JSON.stringify(selector)}); if (!e) return null; e.scrollIntoView({ block: "nearest" }); const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
       if (!at) throw new Error(`no element ${selector}`);

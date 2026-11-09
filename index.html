@@ -105,6 +105,34 @@
     #info b { margin: 0; } }
   @media (max-width: 400px) { .bar { gap: 5px; } #info, #timer { padding: 6px 8px; font-size: 14px; } }
   [hidden] { display: none !important; }
+  /* the player's "Reduce motion" setting does what the OS setting does */
+  html.reduced * { animation: none !important; transition: none !important; }
+  .pop { max-height: calc(100vh - 80px); overflow-y: auto; box-sizing: border-box; }
+  .slider { display: grid; gap: 4px; font-weight: 600; font-size: 14px; }
+  input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 26px; margin: 0; cursor: pointer; background: none; }
+  input[type=range]::-webkit-slider-runnable-track { height: 8px; border-radius: 99px; background: #f1dfc8; border: 2px solid var(--ink); }
+  input[type=range]::-moz-range-track { height: 8px; border-radius: 99px; background: #f1dfc8; border: 2px solid var(--ink); }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; margin-top: -9px; border-radius: 50%; background: var(--pink); border: 2.5px solid var(--ink); box-shadow: 0 2px 0 var(--edge); }
+  input[type=range]::-moz-range-thumb { width: 18px; height: 18px; border-radius: 50%; background: var(--pink); border: 2.5px solid var(--ink); }
+  /* preview: a polaroid you can drag around and resize from the corner */
+  .polaroid { touch-action: none; cursor: grab; user-select: none; box-sizing: border-box; }
+  .polaroid.moving { cursor: grabbing; transition: none; }
+  .polaroid img { pointer-events: none; }
+  .grip { position: absolute; right: 2px; bottom: 2px; width: 22px; height: 22px; cursor: nwse-resize; touch-action: none;
+    background: linear-gradient(135deg, transparent 0 45%, var(--ink) 45% 52%, transparent 52% 64%, var(--ink) 64% 71%, transparent 71%); opacity: .7; }
+  /* picker: the chosen picture with its real cut lines, and a piece slider */
+  .cutbox { display: flex; gap: 14px; align-items: center; padding: 10px 16px; border-top: 2px dashed #e7d3b8; }
+  #cutCanvas { height: 132px; border-radius: 8px; box-shadow: 0 3px 8px rgba(50,25,8,.25); flex: none; max-width: 55%; }
+  .cutside { display: grid; gap: 6px; flex: 1; min-width: 0; }
+  .cutside b { font-size: 16px; }
+  .cutside small { font-size: 13px; color: #8a5a3a; font-weight: 500; min-height: 1em; }
+  @media (max-width: 600px) { .cutbox { flex-direction: column; align-items: stretch; gap: 8px; } #cutCanvas { height: 110px; max-width: 100%; align-self: center; } }
+  /* finish card stats + confetti */
+  .stats { list-style: none; margin: 0 0 10px; padding: 0; display: grid; grid-template-columns: repeat(3, auto); gap: 4px 18px; justify-content: center; }
+  .stats li { display: grid; font-size: 13px; color: #8a5a3a; font-weight: 600; }
+  .stats li b { font-size: 19px; color: var(--ink); }
+  #replayBtn { background: #ffe08a; }
+  #confetti { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 </style>
 </head>
 <body>
@@ -134,23 +162,39 @@
   <label class="custom">Custom colour <input type="color" id="deskColor" value="#e9e1d4"></label>
   <b>Music</b>
   <div class="tracks" id="tracks"></div>
+  <label class="slider">Music volume <input type="range" id="musicVol" min="0" max="100" step="5"></label>
   <label class="custom"><input type="checkbox" id="sfxOn"> Sound effects</label>
+  <label class="slider">Effects volume <input type="range" id="sfxVol" min="0" max="100" step="5"></label>
+  <b>Play</b>
+  <label class="custom"><input type="checkbox" id="toggleMode"> Tap to pick up, tap again to put down</label>
+  <label class="custom"><input type="checkbox" id="highlightOn"> Glow loose pieces near the end (H)</label>
+  <label class="custom"><input type="checkbox" id="reducedOn"> Reduce motion</label>
   <button id="creditsBtn">Credits</button>
 </div>
 <div class="panel" id="credits" hidden>
   <div class="head"><h2>Credits</h2><button id="creditsClose" aria-label="Close">Close</button></div>
   <div id="creditsList"></div>
 </div>
-<div class="polaroid" id="preview" hidden><img id="previewImg" alt="Puzzle picture"></div>
+<div class="polaroid" id="preview" hidden title="Drag to move, drag the corner to resize, tap to close"><img id="previewImg" alt="Puzzle picture" draggable="false"><span class="grip" id="previewGrip" aria-hidden="true"></span></div>
+<canvas id="confetti" hidden></canvas>
 <div class="card" id="done" hidden>
   <h2>Puzzle complete!</h2>
   <p id="doneText"></p>
+  <ul class="stats" id="doneStats"></ul>
   <p id="doneGame"></p>
-  <button id="again">New puzzle</button>
+  <button id="replayBtn">Watch time-lapse</button> <button id="again">New puzzle</button>
 </div>
 <div class="panel" id="picker" hidden>
   <div class="head"><h2>New puzzle</h2><button id="pickClose" aria-label="Close">Close</button></div>
   <div id="pickList"></div>
+  <div class="cutbox">
+    <canvas id="cutCanvas" aria-label="Picture with the cut lines"></canvas>
+    <div class="cutside">
+      <b id="cutText"></b>
+      <input type="range" id="countRange" min="0" max="7" step="1" aria-label="Pieces">
+      <small id="cutNote"></small>
+    </div>
+  </div>
   <div class="foot">
     <button id="photoBtn">Use my photo</button>
     <input type="file" id="photoFile" accept="image/*" hidden>

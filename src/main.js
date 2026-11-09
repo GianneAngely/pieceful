@@ -1,6 +1,7 @@
 // Pieceful: cut a picture into jigsaw pieces on a desk; drag, snap, groups, trays, preview, save, gallery.
 import { cut, gridFor, rng, trace } from "./cut.js";
 import { createBoard, done, find, group, load, moveGroup, save, snap } from "./board.js";
+const R1 = (v) => Math.round(v * 10) / 10;   // time-lapse positions, 0.1 px
 import * as store from "./store.js";
 import * as lib from "./library.js";
 import { audio, renderPreview, TRACKS } from "./audio.js";
@@ -9,7 +10,8 @@ const DPR = Math.min(window.devicePixelRatio || 1, 2);
 const TOUCH = matchMedia("(pointer: coarse)").matches;
 const COUNTS = [12, 24, 48, 100, 200, 300, 500, 1000];
 const PHONE_MAX = 200;
-const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const OS_REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
+let REDUCED = OS_REDUCED;   // OS setting or the player's "Reduce motion" box (set in ui.init)
 const params = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
 const LONG = TOUCH ? 1400 : 2048;   // picture long side: keeps the atlas under 4096 (2400 on phones)
@@ -181,7 +183,16 @@ class Desk extends Phaser.Scene {
     this.started = this.clock.base > 0;
     if (this.started) this.clock.since = performance.now();
     this.finished = 0;
+    // time-lapse recording: start positions + every drop / tray / tidy move (replayed on the finish screen)
+    this.rec = this.saved ? this.saved.rec ?? null : { start: [...b.x].flatMap((x, i) => [R1(x), R1(b.y[i])]), ev: [] };
+    this.stats = { moves: 0, streak: 0, best: 0, ...(this.saved?.stats ?? {}) };
+    this.glows = new Map();
+    this.glowPulse = { a: 1 };
+    this.tweens.add({ targets: this.glowPulse, a: 0.35, duration: 700, yoyo: true, repeat: -1, ease: "Sine.easeInOut",
+      onUpdate: () => { for (const fx of this.glows.values()) if (fx.outerStrength !== undefined) fx.outerStrength = 2 + 5 * this.glowPulse.a; } });
+    this.forceGlow = false;
     ui.newPuzzle(this);
+    this.updateGlow();
     if (!this.saved) this.saveSoon();
   }
 
@@ -195,7 +206,7 @@ class Desk extends Phaser.Scene {
     const tw = L * 1.1, span = Math.max(v.x1 - v.x0, v.y1 - v.y0) * 1.2, cx = (v.x0 + v.x1) / 2, cy = (v.y0 + v.y1) / 2;
     for (let y = Math.floor((cy - span) / tw) * tw; y < cy + span; y += tw)
       for (let x = Math.floor((cx - span) / tw) * tw; x < cx + span; x += tw)
-        this.woodTiles.push(this.add.image(x + tw / 2, y + tw / 2, "desk-wood").setScale(tw / 1024).setFlip(Math.round(x / tw) % 2 !== 0, Math.round(y / tw) % 2 !== 0));
+        this.woodTiles.push(this.add.image(x + tw / 2, y + tw / 2, "desk-wood").setScale((tw / 1024) * 1.004).setFlip(Math.round(x / tw) % 2 !== 0, Math.round(y / tw) % 2 !== 0));
     this.setDesk(ui.desk());
     // desk props (cat, mug, plant, pencils) lie ON the desk at the corners of the play area: drawn under the paper,
     // trays and pieces, so they can never cover a piece, a tray or a label at any screen size
@@ -373,6 +384,7 @@ class Desk extends Phaser.Scene {
     });
     for (const i of t.list) this.raise(i);
     if (t.tag) this.labelTray(t);
+    this.record(t.list);
   }
   leaveTray(i) {
     const t = this.trays.find((q) => q.list.includes(i));
@@ -412,6 +424,7 @@ class Desk extends Phaser.Scene {
       used.add(best); from.push([i, b.x[i], b.y[i]]); to.push(slots[best]);
     }
     for (const [i] of from) this.raise(i);
+    this.rec?.ev.push(["s", from.flatMap(([i], k) => [i, R1(to[k][0]), R1(to[k][1])])]);
     const step = (t) => { from.forEach(([i, x, y], k) => { b.x[i] = x + (to[k][0] - x) * t; b.y[i] = y + (to[k][1] - y) * t; this.sync(i); }); };
     if (REDUCED) step(1);
     else { const o = { t: 0 }; this.tweens.add({ targets: o, t: 1, duration: 450, ease: "Cubic.easeInOut", onUpdate: () => step(o.t), onComplete: () => this.saveSoon() }); }
@@ -420,9 +433,44 @@ class Desk extends Phaser.Scene {
     return from.length;
   }
 
+  // time-lapse: remember where pieces were put (only loose pieces, groups replay through their drops)
+  record(list) {
+    if (!this.rec || this.replaying || !list.length) return;
+    const b = this.board;
+    this.rec.ev.push(["s", list.flatMap((i) => [i, R1(b.x[i]), R1(b.y[i])])]);
+  }
+
+  // ---- glow on the pieces that are not joined to the big group yet (near the end, or H) ----
+  updateGlow() {
+    const b = this.board, n = this.puz.pieces.length, want = new Set();
+    if (!this.finished && (ui.opts.highlight || this.forceGlow)) {
+      const roots = new Map();
+      for (let i = 0; i < n; i++) { const r = find(b, i); roots.set(r, (roots.get(r) ?? 0) + 1); }
+      let big = -1, bigN = 0;
+      for (const [r, c] of roots) if (c > bigN) { big = r; bigN = c; }
+      const loose = n - bigN, near = loose <= Math.max(3, Math.ceil(n * 0.12));
+      if ((near || this.forceGlow) && loose > 0 && loose <= 150) for (let i = 0; i < n; i++) if (find(b, i) !== big) want.add(i);
+    }
+    for (const [i, fx] of this.glows) if (!want.has(i)) { this.sprites[i].preFX?.remove(fx); if (!this.sprites[i].preFX) this.sprites[i].clearTint(); this.glows.delete(i); }
+    for (const i of want) if (!this.glows.has(i)) {
+      const sp = this.sprites[i];
+      if (sp.preFX) { sp.preFX.setPadding(4); this.glows.set(i, sp.preFX.addGlow(0xfff1b8, 5, 0, false, 0.1, 10)); }
+      else { sp.setTint(0xfff1b8); this.glows.set(i, {}); }
+    }
+    return want.size;
+  }
+
   // ---- input ----
   down(p) {
     if (this.finished) return;
+    if (this.drag?.sticky) {   // toggle mode: this tap puts the carried piece down here
+      const w = this.toWorld(p.x, p.y), d = this.drag;
+      moveGroup(this.board, d.i, w.x - d.x, w.y - d.y);
+      d.x = w.x; d.y = w.y;
+      this.sync(d.i);
+      this.drop();
+      return;
+    }
     const ptrs = [this.input.pointer1, this.input.pointer2].filter((q) => q.isDown);
     if (ptrs.length === 2) {                        // second finger: pinch zoom instead of dragging
       if (this.drag) this.drop();
@@ -434,7 +482,8 @@ class Desk extends Phaser.Scene {
     const w = this.toWorld(p.x, p.y), i = this.hit(w.x, w.y);
     if (i >= 0) {
       // finger drags: the piece rises above the fingertip (like tanggle's touch offset) so you can see where it goes
-      this.drag = { i, x: w.x, y: w.y, id: p.id, lift: p.wasTouch ? window.pd.touchLift() * DPR / this.cameras.main.zoom : 0, lifted: 0 };
+      const sticky = ui.opts.toggle;
+      this.drag = { i, x: w.x, y: w.y, id: p.id, sticky, lift: p.wasTouch && !sticky ? window.pd.touchLift() * DPR / this.cameras.main.zoom : 0, lifted: 0 };
       this.leaveTray(i);
       this.raise(i);
       this.endLift();
@@ -456,7 +505,7 @@ class Desk extends Phaser.Scene {
       cam.zoom = Phaser.Math.Clamp(this.pinch.z0 * Phaser.Math.Distance.Between(a.x, a.y, c.x, c.y) / this.pinch.d0, lo, hi);
       const now = this.toWorld(mid.x, mid.y);
       cam.scrollX += this.pinch.world.x - now.x; cam.scrollY += this.pinch.world.y - now.y;
-    } else if (this.drag && p.id === this.drag.id) {
+    } else if (this.drag && (p.id === this.drag.id || this.drag.sticky)) {
       const w = this.toWorld(p.x, p.y), d = this.drag, up = d.lift - d.lifted;
       d.lifted = d.lift;
       moveGroup(this.board, d.i, w.x - d.x, w.y - d.y - up);
@@ -470,14 +519,17 @@ class Desk extends Phaser.Scene {
   }
   up(p) {
     if (this.pinch) { if (!this.input.pointer1.isDown && !this.input.pointer2.isDown) this.pinch = null; return; }
-    if (this.drag && p.id === this.drag.id) this.drop();
+    if (this.drag && p.id === this.drag.id && !this.drag.sticky) this.drop();
     if (this.pan && p.id === this.pan.id) this.pan = null;
   }
   drop() {
     const i = this.drag.i, s = Math.min(this.puz.cw, this.puz.ch);
     this.drag = null;
     const tol = Math.min(s * 0.3, (24 * DPR) / this.cameras.main.zoom);   // ~24 screen px, never more than 30% of a piece
+    this.rec?.ev.push(["d", i, R1(this.board.x[i]), R1(this.board.y[i]), R1(tol)]);
     const joined = snap(this.board, i, tol);
+    const st = this.stats;
+    st.moves++; st.streak = joined ? st.streak + 1 : 0; st.best = Math.max(st.best, st.streak);
     const L = this.lift, cx = this.board.x[i] + this.puz.cw / 2, cy = this.board.y[i] + this.puz.ch / 2;
     if (L) { L.ax = cx; L.ay = cy; }
     if (joined) {
@@ -494,7 +546,7 @@ class Desk extends Phaser.Scene {
     }
     this.sync(i);
     window.pdEvents?.push({ t: "drop", i, joined });
-    if (joined) ui.progress(this);
+    if (joined) { ui.progress(this); this.updateGlow(); }
     if (done(this.board)) this.finish();
     this.saveSoon();
   }
@@ -502,16 +554,19 @@ class Desk extends Phaser.Scene {
     this.finished = performance.now();
     this.clock.base = this.elapsed(); this.clock.since = 0;
     const { W, H, pad } = this.puz, m = 0.12;
-    this.fit(true, { x0: -W * m - pad, x1: W * (1 + m) + pad, y0: -H * m - pad, y1: H * (1 + m) + pad });
+    this.finishRect = { x0: -W * m - pad, x1: W * (1 + m) + pad, y0: -H * m - pad, y1: H * (1 + m) + pad };
+    this.fit(true, this.finishRect);
+    this.updateGlow();
     this.tweens.add({ targets: this.shadows, alpha: 0.18, duration: 600 });
     audio.play("click");
     this.time.delayedCall(250, () => audio.play("finish"));
     // "framed": the seams fade into the whole picture and a simple wooden frame appears around it
     const fk = (Math.max(W, H) * 0.045) / 80;   // frame border ~4.5% of the picture
-    const frame = this.add.nineslice(W / 2, H / 2, "frame", null, W / fk + 160, H / fk + 160, 80, 80, 80, 80).setScale(fk).setDepth(1e9 + 1).setAlpha(0);
+    const frame = this.frameArt = this.add.nineslice(W / 2, H / 2, "frame", null, W / fk + 160, H / fk + 160, 80, 80, 80, 80).setScale(fk).setDepth(1e9 + 1).setAlpha(0);
     this.tweens.killTweensOf(this.ghost);
     this.tweens.add({ targets: [this.ghost, frame], alpha: 1, delay: REDUCED ? 0 : 500, duration: REDUCED ? 0 : 1100, ease: "Sine.easeInOut" });
     ui.finished(this, this.clock.base);
+    if (!REDUCED) this.time.delayedCall(700, () => confetti());
     this.saveNow();
     lib.addToGallery({ ref: this.item.ref, title: this.item.title, game: this.item.game, pieces: this.puz.pieces.length,
       ms: Math.round(this.clock.base), at: Date.now(), thumb: lib.thumb(this.puz.img) }).then((list) => ui.galleryChanged(list));
@@ -527,10 +582,58 @@ class Desk extends Phaser.Scene {
     this.tweens.add({ targets: this.ghost, alpha: on ? 0.45 : 0, duration: 180 });
   }
 
+  // ---- time-lapse: replays the recorded moves on a copy of the board, then puts the finished picture back ----
+  async timelapse() {
+    if (!this.rec || this.replaying || !this.finished) return;
+    this.replaying = true;
+    const real = this.board, { cols, rows, cw, ch } = this.puz, n = cols * rows, rb = createBoard(cols, rows, cw, ch);
+    for (let i = 0; i < n; i++) { rb.x[i] = this.rec.start[2 * i]; rb.y[i] = this.rec.start[2 * i + 1]; }
+    this.board = rb;
+    this.tweens.killTweensOf([this.ghost, this.frameArt]);
+    this.ghost.setAlpha(0); this.frameArt?.setAlpha(0);
+    for (let i = 0; i < n; i++) { this.sprites[i].setVisible(true); this.shadows[i].setVisible(true).setAlpha(SHADOW_A); }
+    const v = this.views.open;
+    this.fit(true, v);
+    this.syncAll();
+    await new Promise((r) => this.time.delayedCall(REDUCED ? 0 : 950, r));
+    const evs = this.rec.ev, ms = REDUCED ? 0 : Math.max(25, Math.min(260, 11000 / Math.max(1, evs.length)));
+    for (const e of evs) {
+      if (!this.replaying) break;
+      const before = new Map(), after = [];
+      if (e[0] === "d") {
+        const [, i, x, y, tol] = e;
+        for (const k of group(rb, i)) before.set(k, [rb.x[k], rb.y[k]]);
+        moveGroup(rb, i, x - rb.x[i], y - rb.y[i]);
+        snap(rb, i, tol);
+        for (const k of group(rb, i)) { if (!before.has(k)) before.set(k, [rb.x[k], rb.y[k]]); after.push(k); }
+      } else {
+        const f = e[1];
+        for (let q = 0; q < f.length; q += 3) { const k = f[q]; before.set(k, [rb.x[k], rb.y[k]]); rb.x[k] = f[q + 1]; rb.y[k] = f[q + 2]; after.push(k); }
+      }
+      const to = after.map((k) => [rb.x[k], rb.y[k]]);
+      for (const k of after) this.raise(k);
+      if (ms) {
+        const o = { t: 0 };
+        await new Promise((r) => this.tweens.add({ targets: o, t: 1, duration: ms, ease: "Sine.easeInOut", onComplete: r,
+          onUpdate: () => after.forEach((k, q) => { const [x0, y0] = before.get(k); rb.x[k] = x0 + (to[q][0] - x0) * o.t; rb.y[k] = y0 + (to[q][1] - y0) * o.t; this.sync(k); }) }));
+      }
+      after.forEach((k, q) => { rb.x[k] = to[q][0]; rb.y[k] = to[q][1]; this.sync(k); });
+    }
+    this.board = real;
+    this.syncAll();
+    for (let i = 0; i < n; i++) this.shadows[i].setAlpha(0.18);
+    this.fit(true, this.finishRect);
+    this.tweens.add({ targets: [this.ghost, this.frameArt], alpha: 1, delay: REDUCED ? 0 : 400, duration: REDUCED ? 0 : 900 });
+    this.replaying = false;
+    window.pdEvents?.push({ t: "timelapse", events: evs.length });
+    ui.replayDone();
+  }
+
   // ---- auto-save (IndexedDB) ----
   snapshot() {
     return { v: 1, count: this.count, seed: this.seed, L: this.puz.L, image: this.item.ref, board: save(this.board),
-      trays: this.trays.map((t) => t.list.slice()), elapsed: Math.round(this.elapsed()), finished: !!this.finished, at: Date.now() };
+      trays: this.trays.map((t) => t.list.slice()), elapsed: Math.round(this.elapsed()), finished: !!this.finished, at: Date.now(),
+      rec: this.rec, stats: this.stats };
   }
   saveSoon() { clearTimeout(this.saveTimer); this.saveTimer = setTimeout(() => this.saveNow(), 400); }
   saveNow() {
@@ -570,7 +673,29 @@ const pref = (k, v) => { try { if (v === undefined) return localStorage.getItem(
 
 // ---- DOM UI (stationery look waits on the art style) ----
 const ui = {
+  // play options from the Desk & music popover (kept in localStorage)
+  opts: { toggle: pref("toggle") === "1", highlight: pref("highlight") !== "0", reduced: pref("reduced") === "1" },
   init() {
+    // play options
+    const setReduced = () => { REDUCED = OS_REDUCED || this.opts.reduced; document.documentElement.classList.toggle("reduced", this.opts.reduced); };
+    setReduced();
+    for (const [id, key] of [["toggleMode", "toggle"], ["highlightOn", "highlight"], ["reducedOn", "reduced"]]) {
+      $(id).checked = this.opts[key];
+      $(id).onchange = () => {
+        this.opts[key] = $(id).checked; pref(key, $(id).checked ? "1" : "0");
+        if (key === "reduced") setReduced();
+        if (key === "highlight") desk()?.updateGlow();
+        if (key === "toggle" && !$(id).checked && desk()?.drag?.sticky) desk().drop();
+      };
+    }
+    for (const kind of ["music", "sfx"]) {
+      const el = $(kind === "music" ? "musicVol" : "sfxVol");
+      el.value = Math.round(audio.vol[kind] * 100);
+      el.oninput = () => { audio.unlock(); audio.setVolume(kind, Number(el.value) / 100); };
+    }
+    this.initPreviewBox();
+    this.initCutPreview();
+    $("replayBtn").onclick = () => { $("done").hidden = true; desk()?.timelapse(); };
     const sel = $("count");
     for (const n of COUNTS) sel.add(new Option(`${n} pieces`, n));
     sel.value = String(params.get("n") ?? 48);
@@ -585,6 +710,7 @@ const ui = {
       if (!f) return;
       this.choice = await lib.addPhoto(f);
       await this.renderPicker();
+      this.drawCut();
     };
     $("galleryBtn").onclick = () => this.openGallery();
     $("galClose").onclick = () => { $("gallery").hidden = true; };
@@ -631,11 +757,11 @@ const ui = {
     // keyboard shortcuts (shown in the button tooltips)
     addEventListener("keydown", (e) => {
       if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.target.closest?.("input, select") || !desk()) return;
-      const act = { e: () => $("edges").click(), t: () => $("tidyBtn").click(), f: () => $("fitBtn").click(), p: () => $("previewBtn").click(), n: () => $("new").click() }[e.key.toLowerCase()];
+      const act = { e: () => $("edges").click(), t: () => $("tidyBtn").click(), f: () => $("fitBtn").click(), p: () => $("previewBtn").click(), n: () => $("new").click(),
+        h: () => { const d = desk(); d.forceGlow = !d.forceGlow; d.updateGlow(); } }[e.key.toLowerCase()];
       if (act) { e.preventDefault(); act(); }
     });
     $("previewBtn").onclick = () => this.setPreview($("preview").hidden);
-    $("preview").onclick = () => this.setPreview(false);
     $("warnYes").onclick = () => { $("warn").hidden = true; this.start(...this.pending); };
     $("warnNo").onclick = () => { $("warn").hidden = true; if (desk().finished) $("done").hidden = false; };
     for (const b of document.querySelectorAll("button")) b.addEventListener("click", () => b.blur());
@@ -681,7 +807,7 @@ const ui = {
   },
   setTimer(on) { $("timer").hidden = !on; label("timerToggle", on ? "Hide timer" : "Show timer"); },
   setPreview(on) {
-    $("preview").style.top = `${document.querySelector(".bar").getBoundingClientRect().bottom + 10}px`;   // below the HUD, which wraps on phones
+    if (on) this.placePreview();   // remembered spot, or below the HUD (which wraps on phones)
     $("preview").hidden = !on; $("previewBtn").classList.toggle("on", on);
   },
   ask(ref, n) {
@@ -691,15 +817,18 @@ const ui = {
   async start(ref, n) {
     $("picker").hidden = true; $("done").hidden = true;
     const item = (await lib.find(ref)) ?? (await lib.find(DEFAULT_REF));
-    desk().scene.restart({ item, picture: await lib.picture(item, LONG), count: n, seed: Date.now() % 1e9 });
+    desk().scene.restart({ item, picture: await lib.picture(item, LONG), count: n, seed: this.pickSeed ?? Date.now() % 1e9 });
+    this.pickSeed = null;
   },
 
   // ---- picture picker: packs (locked until enough puzzles are finished) and the player's photos ----
   async openPicker() {
     $("done").hidden = true; $("gallery").hidden = true;
     this.choice ??= desk()?.item.ref ?? DEFAULT_REF;
+    this.pickSeed = Date.now() % 1e9;   // the cut lines in the preview are the ones the puzzle will have
     await this.renderPicker();
     $("picker").hidden = false;
+    this.drawCut();
   },
   async renderPicker() {
     const finished = (await lib.gallery()).length, box = $("pickList");
@@ -717,7 +846,7 @@ const ui = {
       const im = document.createElement("img"); im.src = src; im.alt = "";
       const t = document.createElement("span"); t.textContent = title;
       b.append(im, t);
-      b.onclick = () => { this.choice = ref; for (const o of box.querySelectorAll(".tile")) o.classList.toggle("sel", o === b); };
+      b.onclick = () => { this.choice = ref; for (const o of box.querySelectorAll(".tile")) o.classList.toggle("sel", o === b); this.drawCut(); };
       row.append(b);
     };
     const mine = section("Your photos", "stay on this device, never uploaded");
@@ -772,6 +901,9 @@ const ui = {
   },
   finished(s, ms) {
     $("doneText").textContent = `${s.item.title} · ${s.puz.pieces.length} pieces · ${fmt(ms)}`;
+    const st = s.stats, li = (v, t) => { const e = document.createElement("li"), b = document.createElement("b"); b.textContent = v; e.append(b, t); return e; };
+    $("doneStats").replaceChildren(li(fmt(ms), "time"), li(String(st.moves), "moves"), li(String(st.best), "best streak"));
+    $("replayBtn").hidden = !s.rec?.ev.length;
     $("doneGame").replaceChildren(...(s.item.game ? [gameLink(s.item.game)] : []));
     setTimeout(() => { if ($("warn").hidden) $("done").hidden = false; }, 900);
   },
@@ -782,6 +914,95 @@ function gameLink(g) {
   const a = document.createElement("a"); a.className = "game"; a.href = g.url; a.target = "_blank"; a.rel = "noopener";
   a.textContent = `Play ${g.name}`;
   return a;
+}
+ui.replayDone = () => { if ($("warn").hidden && $("picker").hidden) $("done").hidden = false; };
+
+// Preview polaroid: drag to move, corner grip to resize, a tap (no drag) closes it. Position + size are remembered.
+ui.initPreviewBox = function () {
+  const box = $("preview");
+  let g = null;
+  const save = () => pref("previewBox", JSON.stringify({ x: box.offsetLeft, y: box.offsetTop, w: box.offsetWidth }));
+  box.addEventListener("pointerdown", (e) => {
+    e.stopPropagation();
+    const r = box.getBoundingClientRect();
+    g = { id: e.pointerId, x: e.clientX, y: e.clientY, l: box.offsetLeft, t: box.offsetTop, w: box.offsetWidth, resize: e.target.id === "previewGrip", moved: false };
+    box.setPointerCapture(e.pointerId);
+  });
+  box.addEventListener("pointermove", (e) => {
+    if (!g || e.pointerId !== g.id) return;
+    const dx = e.clientX - g.x, dy = e.clientY - g.y;
+    if (!g.moved && Math.hypot(dx, dy) < 5) return;
+    g.moved = true; box.classList.add("moving");
+    if (g.resize) box.style.width = `${Math.max(120, Math.min(innerWidth * 0.9, g.w + dx))}px`;
+    else { box.style.left = `${Math.max(-g.w * 0.6, Math.min(innerWidth - 40, g.l + dx))}px`; box.style.top = `${Math.max(0, Math.min(innerHeight - 40, g.t + dy))}px`; box.style.right = "auto"; }
+  });
+  const end = (e) => {
+    if (!g || e.pointerId !== g.id) return;
+    const moved = g.moved; g = null; box.classList.remove("moving");
+    if (moved) save(); else this.setPreview(false);
+  };
+  box.addEventListener("pointerup", end);
+  box.addEventListener("pointercancel", end);
+};
+ui.placePreview = function () {
+  const box = $("preview");
+  let p = null;
+  try { p = JSON.parse(pref("previewBox") ?? "null"); } catch {}
+  if (p) {
+    box.style.width = `${Math.max(120, Math.min(innerWidth * 0.9, p.w))}px`;
+    box.style.left = `${Math.max(0, Math.min(innerWidth - 60, p.x))}px`; box.style.top = `${Math.max(0, Math.min(innerHeight - 60, p.y))}px`; box.style.right = "auto";
+  } else { box.style.left = ""; box.style.right = ""; box.style.width = ""; box.style.top = `${document.querySelector(".bar").getBoundingClientRect().bottom + 10}px`; }
+};
+
+// Picker: the chosen picture with the real cut lines for the chosen count; slider and dropdown stay in sync
+ui.initCutPreview = function () {
+  const range = $("countRange"), sel = $("count");
+  const fromSel = () => { range.value = String(Math.max(0, COUNTS.indexOf(Number(sel.value)))); this.drawCut(); };
+  range.oninput = () => { sel.value = String(COUNTS[Number(range.value)]); this.drawCut(); };
+  sel.addEventListener("change", fromSel);
+  fromSel();
+};
+ui.drawCut = async function () {
+  const n = Number($("count").value), img = document.querySelector("#pickList .tile.sel img"), c = $("cutCanvas");
+  $("countRange").value = String(Math.max(0, COUNTS.indexOf(n)));
+  if (!img) return;
+  if (!img.complete || !img.naturalWidth) await new Promise((r) => { img.onload = r; img.onerror = r; });
+  const iw = img.naturalWidth || 4, ih = img.naturalHeight || 3, { cols, rows } = gridFor(n, iw, ih);
+  const hCss = c.getBoundingClientRect().height || 132, k = Math.min(DPR * 1.5, 3), h = Math.round(hCss * k), w = Math.round((h * iw) / ih);
+  c.width = w; c.height = h; c.style.aspectRatio = `${w} / ${h}`;
+  const g = c.getContext("2d");
+  g.drawImage(img, 0, 0, w, h);
+  const puz = cut(w, h, cols, rows, this.pickSeed ?? 1), path = new Path2D();
+  for (const p of puz.pieces) trace(path, p.outline);
+  g.lineJoin = "round";
+  g.lineWidth = Math.max(1.2, k * 1.4); g.strokeStyle = "rgba(60,30,10,.55)"; g.stroke(path);
+  g.lineWidth = Math.max(0.6, k * 0.7); g.strokeStyle = "rgba(255,250,240,.95)"; g.stroke(path);
+  $("cutText").textContent = `${cols * rows} pieces · ${cols} × ${rows}`;
+  $("cutNote").textContent = TOUCH && n > PHONE_MAX ? "Very tiny pieces on a phone" : n >= 500 ? "Big puzzle: take your time" : "";
+};
+
+// Confetti: pastel paper bits (Pieceful palette) falling from the top, about three seconds
+function confetti() {
+  const c = $("confetti"), g = c.getContext("2d"), W = (c.width = innerWidth * DPR), H = (c.height = innerHeight * DPR);
+  const cols = ["#ff9db4", "#ffc9a8", "#cdb8f0", "#a8e0c4", "#ffe08a", "#fff8ee"], r = Math.random;
+  const bits = Array.from({ length: 140 }, () => ({ x: r() * W, y: -r() * H * 0.6, vx: (r() - 0.5) * 2 * DPR, vy: (2 + r() * 3) * DPR, a: r() * 6.3, va: (r() - 0.5) * 0.3,
+    w: (6 + r() * 7) * DPR, h: (4 + r() * 5) * DPR, c: cols[(r() * cols.length) | 0] }));
+  c.hidden = false;
+  const t0 = performance.now();
+  const frame = (now) => {
+    const t = now - t0;
+    g.clearRect(0, 0, W, H);
+    g.globalAlpha = t > 2600 ? Math.max(0, 1 - (t - 2600) / 900) : 1;
+    for (const b of bits) {
+      b.x += b.vx + Math.sin(t / 300 + b.a) * 0.6 * DPR; b.y += b.vy; b.a += b.va;
+      g.save(); g.translate(b.x, b.y); g.rotate(b.a); g.scale(1, Math.cos(b.a * 1.7));
+      g.fillStyle = b.c; g.fillRect(-b.w / 2, -b.h / 2, b.w, b.h);
+      g.lineWidth = DPR; g.strokeStyle = "rgba(122,74,46,.55)"; g.strokeRect(-b.w / 2, -b.h / 2, b.w, b.h);
+      g.restore();
+    }
+    if (t < 3500) requestAnimationFrame(frame); else { g.clearRect(0, 0, W, H); c.hidden = true; }
+  };
+  requestAnimationFrame(frame);
 }
 const label = (id, text) => { const b = $(id); b.querySelector(".lbl").textContent = text; b.title = text; b.setAttribute("aria-label", text); };
 const fmt = (ms) => { const t = Math.floor(ms / 1000); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`; };

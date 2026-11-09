@@ -111,19 +111,21 @@ function bed(ctx, out, kind) {   // quiet looping noise under the music: vinyl h
   return s;
 }
 function chain(ctx) {   // master: warm lowpass; separate music and sfx levels
-  const master = ctx.createGain(), warm = ctx.createBiquadFilter(), music = ctx.createGain(), sfx = ctx.createGain();
+  const master = ctx.createGain(), warm = ctx.createBiquadFilter(), music = ctx.createGain(), sfx = ctx.createGain(), musicVol = ctx.createGain();
   warm.type = "lowpass"; warm.frequency.value = 5200;
-  music.connect(warm); warm.connect(master); sfx.connect(master); master.connect(ctx.destination);
+  music.connect(warm); warm.connect(musicVol); musicVol.connect(master); sfx.connect(master); master.connect(ctx.destination);
   master.gain.value = 0.9; music.gain.value = 0.8;
-  return { master, warm, music, sfx };
+  return { master, warm, music, sfx, musicVol };
 }
 function seeded(seed) { let a = seed; return () => ((a = (a * 1664525 + 1013904223) >>> 0) / 4294967296); }
 
 // ---- live player ----
 const pref = (k, v) => { try { if (v === undefined) return localStorage.getItem(`puzzledesk.${k}`); localStorage.setItem(`puzzledesk.${k}`, v); } catch {} };
+const vol = (v) => (v == null || isNaN(Number(v)) ? 1 : Math.min(1, Math.max(0, Number(v))));
 const savedTrack = pref("track") ?? (pref("music") === "0" ? "off" : "cafe");
 export const audio = {
   ctx: null, track: TRACKS[savedTrack] || savedTrack === "off" ? savedTrack : "cafe", on: { sfx: pref("sfx") !== "0" }, stats: { bars: 0, sfx: 0 },
+  vol: { music: vol(pref("musicVol")), sfx: vol(pref("sfxVol")) },   // 0..1 sliders, separate for music and effects
   // call from a user gesture (browsers keep audio locked until then)
   unlock() {
     if (!this.ctx) {
@@ -132,7 +134,8 @@ export const audio = {
       this.ctx = new AC();
       this.bus = chain(this.ctx);
       if (MUTED) this.bus.master.gain.value = 0;
-      this.bus.sfx.gain.value = this.on.sfx ? 1 : 0;
+      this.bus.sfx.gain.value = this.on.sfx ? this.vol.sfx : 0;
+      this.bus.musicVol.gain.value = this.vol.music;
       this.rnd = seeded(7);
       this.setTrack(this.track);
       setInterval(() => this.schedule(), 100);
@@ -177,7 +180,13 @@ export const audio = {
   },
   setSfx(on) {
     this.on.sfx = on; pref("sfx", on ? "1" : "0");
-    if (this.ctx) this.bus.sfx.gain.setTargetAtTime(on ? 1 : 0, this.ctx.currentTime, 0.15);
+    if (this.ctx) this.bus.sfx.gain.setTargetAtTime(on ? this.vol.sfx : 0, this.ctx.currentTime, 0.15);
+  },
+  setVolume(kind, v) {
+    this.vol[kind] = v; pref(kind === "music" ? "musicVol" : "sfxVol", String(v));
+    if (!this.ctx) return;
+    if (kind === "music") this.bus.musicVol.gain.setTargetAtTime(v, this.ctx.currentTime, 0.08);
+    else this.bus.sfx.gain.setTargetAtTime(this.on.sfx ? v : 0, this.ctx.currentTime, 0.08);
   },
   play(name) {
     if (!this.ctx || !this.on.sfx || this.ctx.state !== "running") return;
