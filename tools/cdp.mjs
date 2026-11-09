@@ -70,6 +70,7 @@ export async function launch({ width, height, mobile = false, root }) {
       await sleep(60);
     },
     async tap(selector) {
+      if (await ev(`(() => { const e = document.querySelector(${JSON.stringify(selector)}); return !!e && document.getElementById('more')?.contains(e) && document.getElementById('more').hidden; })()`)) await t.tap("#moreBtn");
       const at = await ev(`(() => { const e = document.querySelector(${JSON.stringify(selector)}); if (!e) return null; e.scrollIntoView({ block: "nearest" }); const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
       if (!at) throw new Error(`no element ${selector}`);
       if (mobile) { await touch("touchStart", [at]); await touch("touchEnd", []); }

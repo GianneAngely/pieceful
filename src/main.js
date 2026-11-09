@@ -694,6 +694,7 @@ const ui = {
       el.oninput = () => { audio.unlock(); audio.setVolume(kind, Number(el.value) / 100); };
     }
     this.initPreviewBox();
+    this.initBar();
     this.initCutPreview();
     $("replayBtn").onclick = () => { $("done").hidden = true; desk()?.timelapse(); };
     const sel = $("count");
@@ -915,6 +916,31 @@ function gameLink(g) {
   a.textContent = `Play ${g.name}`;
   return a;
 }
+// Toolbar: on compact screens the less used buttons move into the ⋯ menu (and the timer into the progress pill),
+// so the bar is always one tidy row; on bigger screens they go back in their place.
+ui.initBar = function () {
+  const compact = matchMedia("(max-width: 760px), (max-height: 500px)"), menu = $("more"), list = $("moreList");
+  const MENU = ["galleryBtn", "fitBtn", "deskBtn", "timerToggle"];
+  const layout = () => {
+    if (compact.matches) { for (const id of MENU) list.append($(id)); $("info").append($("timer")); }
+    else {
+      $("new").after($("galleryBtn")); $("previewBtn").after($("fitBtn")); $("fitBtn").after($("deskBtn"));
+      $("deskBtn").after($("timerToggle")); $("timerToggle").after($("timer"));
+      menu.hidden = true;
+    }
+  };
+  const open = (on) => { menu.hidden = !on; $("moreBtn").setAttribute("aria-expanded", String(on)); $("moreBtn").classList.toggle("on", on);
+    if (!on) return;
+    const b = $("moreBtn").getBoundingClientRect();   // drop down from the ⋯ button, kept on screen
+    menu.style.top = `${document.querySelector(".bar").getBoundingClientRect().bottom + 8}px`;
+    menu.style.right = "auto"; menu.style.left = `${Math.max(8, Math.min(innerWidth - menu.offsetWidth - 8, b.right - menu.offsetWidth))}px`; };
+  $("moreBtn").onclick = () => open(menu.hidden);
+  list.addEventListener("click", () => open(false));
+  addEventListener("pointerdown", (e) => { if (!menu.hidden && !menu.contains(e.target) && !$("moreBtn").contains(e.target)) open(false); }, true);
+  addEventListener("keydown", (e) => { if (e.key === "Escape") open(false); });
+  compact.addEventListener("change", () => { layout(); desk()?.fit(false); });
+  layout();
+};
 ui.replayDone = () => { if ($("warn").hidden && $("picker").hidden) $("done").hidden = false; };
 
 // Preview polaroid: drag to move, corner grip to resize, a tap (no drag) closes it. Position + size are remembered.

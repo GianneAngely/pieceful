@@ -95,15 +95,28 @@
   @keyframes pop { from { opacity: 0; scale: .94; } to { opacity: 1; scale: 1; } }
   .panel:not([hidden]), .card:not([hidden]), .polaroid:not([hidden]), .pop:not([hidden]) { animation: pop .18s ease-out; }
   @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
-  /* narrow screens: one row of round icon buttons (labels stay as tooltips / aria-labels), like a compact toolbar */
-  @media (max-width: 760px) {
-    .bar { gap: 6px; top: 8px; left: 8px; right: 8px; }
-    .bar .lbl, #infoTitle { display: none; }
-    .bar button { width: 40px; height: 40px; padding: 0; justify-content: center; flex: 0 0 auto; border-width: 2.5px; }
-    .bar button svg { width: 22px; height: 22px; }
+  /* Toolbar sizes. Wide: icon + text in one row. Medium: icons only (text stays as tooltip / aria-label).
+     Compact (phones, portrait or landscape): one row of round icons; Gallery, Fit, Desk & music and Timer move into the ⋯ menu. */
+  #moreBtn { display: none; }
+  @media (max-width: 1399px) {
+    .bar .lbl { display: none; }
+    .bar button { width: 40px; height: 40px; padding: 0; justify-content: center; flex: 0 0 auto; }
+    .bar button svg { width: 22px; height: 22px; } }
+  @media (max-width: 760px), (max-height: 500px) {
+    .bar { gap: 6px; top: 8px; left: 8px; right: 8px; flex-wrap: nowrap; }
+    #moreBtn { display: inline-flex; }
+    #infoTitle { display: none; }
     #info, #timer { font-size: 15px; padding: 7px 10px; }
-    #info b { margin: 0; } }
-  @media (max-width: 400px) { .bar { gap: 5px; } #info, #timer { padding: 6px 8px; font-size: 14px; } }
+    #info b { margin: 0; }
+    #info #timer { display: inline; border: 0; box-shadow: none; padding: 0 0 0 6px; background: none; font-size: inherit; } }
+  @media (max-width: 380px) { .bar { gap: 5px; } .bar button { width: 37px; height: 37px; } .bar button svg { width: 20px; height: 20px; } #info { padding: 6px 8px; font-size: 14px; } }
+  .menu { position: fixed; right: 8px; top: 56px; background: var(--cream); border: 3px solid var(--ink); border-radius: 18px; padding: 8px;
+    box-shadow: 0 6px 0 rgba(122,74,46,.22), 0 18px 40px rgba(50,25,8,.35); z-index: 5; }
+  #moreList { display: grid; gap: 6px; }
+  #moreList button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 6px 16px 6px 12px; font-size: 16px;
+    border: 2.5px solid var(--ink); border-radius: 999px; background: var(--cream); box-shadow: 0 3px 0 var(--edge); }
+  #moreList svg { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+  #moreList button.on { background: #ffe08a; }
   [hidden] { display: none !important; }
   /* the player's "Reduce motion" setting does what the OS setting does */
   html.reduced * { animation: none !important; transition: none !important; }
@@ -150,7 +163,10 @@
   <button id="deskBtn" title="Desk colour and music" aria-label="Desk and music"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17.5V6l10-2v11.5"/><circle cx="6.5" cy="17.5" r="2.5"/><circle cx="16.5" cy="15.5" r="2.5"/></svg><span class="lbl">Desk &amp; music</span></button>
   <button id="timerToggle" title="Show or hide the timer" aria-label="Timer"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.5 2M9.5 3h5"/></svg><span class="lbl">Show timer</span></button>
   <span id="timer" hidden>0:00</span>
+  <button id="moreBtn" title="More: gallery, fit, desk & music, timer" aria-label="More" aria-haspopup="true" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18.5" cy="12" r="1.3"/></svg><span class="lbl">More</span></button>
 </div>
+<!-- compact screens: the less used buttons live in this menu (moved here by ui.layoutBar) -->
+<div class="menu" id="more" hidden><div id="moreList"></div></div>
 <div class="title-card" id="titleCard">
   <h1>Pieceful</h1>
   <p>a cozy jigsaw desk</p>
