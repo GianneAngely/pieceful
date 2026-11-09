@@ -1,4 +1,4 @@
-// M2 headless check: trays, preview, timer, auto-save + resume after reload. Real CDP mouse/touch input.
+// M2 headless check: organize, frame locking, preview, timer, settings, auto-save + resume after reload. Real CDP mouse/touch input.
 // node tools/m2check.mjs <W>x<H> <outDir> [--mobile] [--n=48]
 import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
@@ -74,41 +74,55 @@ try {
   const st0 = await ev("pd.state()");
   check("starts fresh", !st0.resumed);
 
-  // edges to tray
-  await click("edges");
-  await sleep(1100);   // on phones this opens the tray drawer (0.9 s camera move)
-  const st1 = await ev("pd.state()");
-  const edges = 2 * (st0.cols + st0.rows) - 4;
-  check("Edges to tray moves every edge piece", st1.trays[0] === edges, `${st1.trays[0]}/${edges}`);
-  check("tray pieces stay inside the tray", await ev(`(() => { const s = pd.scene, t = s.trays[0]; return t.list.every((i) => s.board.x[i] >= t.x0 && s.board.x[i] + s.puz.cw <= t.x1 + s.puz.pad && s.board.y[i] >= t.y0 && s.board.y[i] + s.puz.ch <= t.y1 + s.puz.pad); })()`));
-  await shot("2-edges");
+  // organize pieces outside frame / edges first: loose pieces in neat rings, none over the frame, none overlapping
+  const ringOk = `(() => { const s = pd.scene, b = s.board, { cw, ch } = s.puz, L = s.loose();
+    const outside = L.every((i) => b.x[i] + cw <= 0 || b.y[i] + ch <= 0 || b.x[i] >= s.puz.W || b.y[i] >= s.puz.H);
+    const apart = L.every((i) => L.every((j) => i === j || Math.abs(b.x[i] - b.x[j]) >= cw * 0.99 || Math.abs(b.y[i] - b.y[j]) >= ch * 0.99));
+    return outside && apart; })()`;
+  await ev("document.getElementById('orgShuffle').click(), 1"); await sleep(800);
+  check("shuffle outside frame: ring, no overlaps", await ev(ringOk));
+  await ev("document.getElementById('orgEdges').click(), 1"); await sleep(800);
+  check("edge pieces first: edges take the inner ring", await ev(`(() => { const s = pd.scene, b = s.board, { W, H } = s.puz, d = (i) => Math.max(-b.x[i] - s.puz.cw, b.x[i] - W, -b.y[i] - s.puz.ch, b.y[i] - H);
+    const e = s.loose().filter((i) => { const c = i % b.cols, r = (i / b.cols) | 0; return !c || !r || c === b.cols - 1 || r === b.rows - 1; }), o = s.loose().filter((i) => !e.includes(i));
+    return Math.max(...e.map(d)) <= Math.min(...o.map(d)) + 1; })()`));
+  await shot("2-edges-first");
+  await ev("document.getElementById('orgOutside').click(), 1"); await sleep(800);
+  check("organize outside frame: ring, no overlaps", await ev(ringOk));
 
-  // drop an inner piece into tray 2, take one edge out of tray 1
-  const inner = await ev(`pd.scene.puz.pieces.map((p) => p.i).find((i) => !pd.scene.trays[0].list.includes(i))`);
-  await drag(await ev(`pd.at(${inner})`), await ev("pd.tray(1)"));
-  const st2 = await ev("pd.state()");
-  check("dropping a loose piece in a tray files it", st2.trays[1] === 1, JSON.stringify(st2.trays));
-  const out1 = await ev("pd.scene.trays[0].list[0]");
-  await drag(await ev(`pd.at(${out1})`), await ev(`(() => { const s = pd.scene, p = s.toScreen(s.puz.W * 0.3, s.puz.H * 0.3); return [p.x / pd.DPR, p.y / pd.DPR]; })()`));
-  const st3 = await ev("pd.state()");
-  check("taking a piece out of a tray removes it", st3.trays[0] === edges - 1 && !(await ev(`pd.scene.trays[0].list.includes(${out1})`)), JSON.stringify(st3.trays));
+  // a piece dropped near its spot locks into the frame and can't be dragged away
+  const p0 = await ev("pd.at(0)");
+  await drag(p0, await ev("(() => { const h = pd.home(0); return [h[0] + 6, h[1] + 5]; })()"));
+  check("piece snaps into the frame", (await ev("pd.state().locked")) === 1);
+  const h0 = await ev("pd.at(0)");
+  await drag(h0, [h0[0] + 120, h0[1] + 90]);
+  check("framed piece stays put (dragging it pans the table)", await ev("pd.scene.locked(0) && pd.state().locked === 1"));
+  await ev("pd.scene.fit(false), 1");
+
+  if (!mobile) {   // pocket: right-click two loose pieces, click empty table, both land there
+    const pk = await ev("pd.scene.loose().slice(0, 2)");
+    for (const i of pk) { const [x, y] = await ev(`pd.at(${i})`); await send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y }); await send("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "right", buttons: 2, clickCount: 1 }); await send("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "right", buttons: 0, clickCount: 1 }); await sleep(100); }
+    check("pocket carries right-clicked pieces", (await ev("pd.scene.pocket.length")) === 2);
+    const spot = await ev(`(() => { const s = pd.scene, p = s.toScreen(s.puz.W / 2, s.puz.H / 2); return [p.x / pd.DPR, p.y / pd.DPR]; })()`);
+    await mouse("mouseMoved", spot[0], spot[1], 0); await mouse("mousePressed", spot[0], spot[1]); await mouse("mouseReleased", spot[0], spot[1], 0); await sleep(200);
+    check("click on the table puts the pocket down there", await ev(`pd.scene.pocket.length === 0 && ${JSON.stringify(pk)}.every((i) => { const s = pd.scene, b = s.board; return Math.abs(b.y[i] + s.puz.ch / 2 - s.puz.H / 2) < 2 && Math.abs(b.x[i] + s.puz.cw / 2 - s.puz.W / 2) < s.puz.cw * 1.5; })`));
+    await ev("document.getElementById('orgOutside').click(), 1"); await sleep(800);
+  }
 
   // join the top-left 2x2 corner to have a group in the save: pieces 0, 1, cols, cols+1
   const c = st0.cols, place = [0, 1, c, c + 1];
-  await drag(await ev("pd.at(0)"), await ev(`(() => { const s = pd.scene, p = s.toScreen(s.puz.cw / 2, s.puz.ch / 2); return [p.x / pd.DPR, p.y / pd.DPR]; })()`));
   for (const i of place.slice(1)) { const j = i % c ? i - 1 : i - c; const g = await ev(`pd.goal(${i}, ${j})`); await drag(await ev(`pd.at(${i})`), [g[0] + 3, g[1] - 2]); }
   const st4 = await ev("pd.state()");
   check("corner group of 4 joined", st4.groups === st0.n - 3, `groups ${st4.groups}`);
 
   // timer on, preview card, ghost overlay
-  await click("timerToggle");
+  await ev("document.getElementById('timerToggle').click(), 1");
   await sleep(1200);
   check("timer shows and runs", await ev("!document.getElementById('timer').hidden && document.getElementById('timer').textContent !== '0:00'"), await ev("document.getElementById('timer').textContent"));
   await click("previewBtn");
   check("preview card opens", await ev("!document.getElementById('preview').hidden"));
   await shot("3-preview");
-  await click("preview");
-  check("preview card closes on tap", await ev("document.getElementById('preview').hidden"));
+  await click("previewClose");
+  check("preview closes with ×", await ev("document.getElementById('preview').hidden"));
   if (!mobile) {
     await send("Input.dispatchKeyEvent", { type: "keyDown", code: "Space", key: " ", windowsVirtualKeyCode: 32 });
     await sleep(400);
@@ -128,9 +142,11 @@ try {
     check("release hides it, no card", (await ev("pd.scene.ghost.alpha")) === 0 && (await ev("document.getElementById('preview').hidden")));
   }
 
-  // desk surface + music track from the Desk & music popover
+  // table colour (popover), music track (settings)
   await click("deskBtn");
   await t_ev_click(".swatch[data-desk=pink]");
+  await shot("4b-desk-pink");
+  await click("settingsBtn");
   await t_ev_click("#tracks button[data-track=night]");
   for (const id of ["chill", "loop", "chillout"]) {   // recorded CC0 tracks: decoded and looping on exactly the loop length
     await t_ev_click(`#tracks button[data-track=${id}]`);
@@ -139,16 +155,14 @@ try {
     check(`recorded track ${id} loops`, a.T === id && a.loop && a.loopEnd > 65 && a.loopEnd <= a.dur, JSON.stringify(a));
   }
   await t_ev_click("#tracks button[data-track=night]");   // the track the reload check expects
-  await ev("document.getElementById('creditsBtn').click(), 1");
+  await ev("document.querySelector('#settings [data-tab=about]').click(), 1");
   await sleep(300);
   check("credits list the CC0 tracks", (await ev("[...document.querySelectorAll('#creditsList p')].filter((p) => p.textContent.includes('CC0')).length")) === 3);
   await shot("4c-credits");
-  await ev("document.getElementById('creditsClose').click(), 1");
-  check("desk colour applies", (await ev("pd.scene.cameras.main.backgroundColor.rgba")) === "rgba(239,198,208,1)" && !(await ev("pd.scene.woodTiles[0].visible")));
-  await shot("4b-desk-pink");
+  check("table colour applies", (await ev("pd.scene.cameras.main.backgroundColor.rgba")) === "rgba(244,217,224,1)");
   await click("settingsClose");
 
-  // auto-save then reload: same positions, groups, trays, timer setting
+  // auto-save then reload: same positions, groups, timer setting
   await sleep(700);
   const before = await ev("JSON.stringify({ b: pd.scene.snapshot().board, t: pd.scene.snapshot().trays })");
   const t0 = await ev("pd.scene.elapsed()");
@@ -160,7 +174,7 @@ try {
   const t1 = await ev("pd.scene.elapsed()");
   check("play time kept across reload", t1 >= t0 - 1000 && t1 > 500, `${Math.round(t0)} -> ${Math.round(t1)}`);
   check("timer setting kept", await ev("!document.getElementById('timer').hidden"));
-  check("desk colour and music track kept", (await ev("pd.scene.cameras.main.backgroundColor.rgba")) === "rgba(239,198,208,1)" && (await ev("pd.audio.track")) === "night");
+  check("table colour and music track kept", (await ev("pd.scene.cameras.main.backgroundColor.rgba")) === "rgba(244,217,224,1)" && (await ev("pd.audio.track")) === "night");
   await shot("5-resumed");
 
   // ?new starts over

@@ -6,8 +6,8 @@ cd "$(dirname "$0")/.."
 rm -rf dist && mkdir -p dist itch
 cp -R index.html src lib packs assets dist/
 find dist -name .DS_Store -delete
-# Flow sprites the game does not use (yet): keep the zip small
-rm -f dist/assets/art/cake.webp dist/assets/art/sticky.webp dist/assets/art/washi-2.webp dist/assets/art/washi-3.webp
+# Flow sprites the game does not use: the table is plain since the tanggle-style layout (9 Nov 2026)
+rm -rf dist/assets/art
 rm -f itch/pieceful-web.zip
 (cd dist && zip -qr -X ../itch/pieceful-web.zip .)
 bytes=$(wc -c < itch/pieceful-web.zip | tr -d ' ')

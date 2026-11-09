@@ -20,7 +20,7 @@ try {
   await t.send("Page.navigate", { url: t.url("_host.html") });
   check("game frame found (cross-origin)", await t.useFrame("127.0.0.1"));
   await t.ready();
-  check("game starts in the frame", (await t.ev("document.getElementById('info').textContent")).startsWith("Pastel café"));
+  check("game starts in the frame", (await t.ev("pd.scene.item.title")).startsWith("Pastel café"));
   await t.ev("document.getElementById('count').value = '12'");
   await t.ev("document.getElementById('new').click()");
   await sleep(600);
@@ -39,7 +39,7 @@ try {
   check("audio unlocked by the first touch/click", a.state === "running", JSON.stringify(a));
   check("sound effects played", a.sfx >= 12, JSON.stringify(a));
   check("music playing", a.bars >= 1, JSON.stringify(a));
-  check("finish: picture framed (seams faded)", (await t.ev("pd.scene.ghost.alpha")) === 1);
+  check("finish: seams soften (picture over the pieces)", (await t.ev("pd.scene.ghost.alpha")) > 0.8);
   check("finish card shown", await t.ev("!document.getElementById('done').hidden"));
   check("saved to gallery in the frame", (await t.ev("pd.lib.gallery().then((g) => g.length)")) === 1);
   await t.shot(join(out, `zip-${tag}-done.png`));

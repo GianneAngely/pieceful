@@ -90,3 +90,16 @@ test("save/load keeps positions and groups", () => {
   moveGroup(c, 1, 5, 5);
   assert.equal(c.x[0], b.x[0] + 5);
 });
+
+test("snap never moves a fixed (framed) piece: the loose group moves to it", () => {
+  const b = createBoard(3, 2, 100, 80);
+  b.x.set([0, 400, 600, 0, 700, 800]); b.y.set([0, 300, 300, 80, 300, 300]);
+  b.x[1] = 104; b.y[1] = 3;                       // piece 1 dropped near fixed piece 0
+  const fixed = (k) => k === 0 || k === 3;          // 0 and 3 sit in the frame
+  assert.ok(snap(b, 1, 10, fixed));
+  assert.deepEqual([b.x[0], b.y[0], b.x[1], b.y[1]], [0, 0, 100, 0]);
+  // a group holding a fixed piece meets a loose one: the loose one moves
+  b.x[4] = 103; b.y[4] = 84;                      // piece 4 is right of 3 and under 1
+  assert.ok(snap(b, 0, 10, fixed));
+  assert.deepEqual([b.x[0], b.y[0], b.x[3], b.y[3], b.x[4], b.y[4]], [0, 0, 0, 80, 100, 80]);
+});

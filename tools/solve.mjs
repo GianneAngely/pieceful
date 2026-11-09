@@ -134,7 +134,7 @@ try {
         const t1 = Date.now();
         await send("Page.reload");
         await sleep(300);
-        for (let k = 0; k < 200 && !(await ev("!!window.pd?.scene?.board && !!document.getElementById('info').textContent")); k++) await sleep(100);
+        for (let k = 0; k < 200 && !(await ev("!!window.pd?.scene?.board && !!pd.scene?.item")); k++) await sleep(100);
         result.resume = { same: before === (await ev("JSON.stringify({ b: pd.scene.snapshot().board, t: pd.scene.snapshot().trays })")), resumed: await ev("pd.state().resumed"), reloadMs: Date.now() - t1, saveBytes: before.length };
         await sleep(500);
       }

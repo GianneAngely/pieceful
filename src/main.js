@@ -1,21 +1,23 @@
-// Pieceful: cut a picture into jigsaw pieces on a desk; drag, snap, groups, trays, preview, save, gallery.
+// Pieceful: cut a picture into jigsaw pieces; drag, snap, groups, a frame the pieces lock into, organize, preview, save, gallery.
+// Layout and play follow tanggle.io (plain table, outlined frame, pieces in a ring around it, one floating toolbar),
+// drawn in Pieceful's own pastel pencil style.
 import { cut, gridFor, rng, trace } from "./cut.js";
 import { createBoard, done, find, group, load, moveGroup, save, snap } from "./board.js";
-const R1 = (v) => Math.round(v * 10) / 10;   // time-lapse positions, 0.1 px
 import * as store from "./store.js";
 import * as lib from "./library.js";
 import { audio, renderPreview, TRACKS } from "./audio.js";
 
 const DPR = Math.min(window.devicePixelRatio || 1, 2);
 const TOUCH = matchMedia("(pointer: coarse)").matches;
-const COUNTS = [12, 24, 48, 100, 200, 300, 500, 1000];
-const PHONE_MAX = 200;
+const MIN_N = 12, MAX_N = 1000, PHONE_MAX = 200;
 const OS_REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
 let REDUCED = OS_REDUCED;   // OS setting or the player's "Reduce motion" box (set in ui.init)
 const params = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
 const LONG = TOUCH ? 1400 : 2048;   // picture long side: keeps the atlas under 4096 (2400 on phones)
 const DEFAULT_REF = "pack/cafe/storefront";
+const R1 = (v) => Math.round(v * 10) / 10;   // time-lapse positions, 0.1 px
+const clampN = (n) => Math.max(MIN_N, Math.min(MAX_N, Math.round(Number(n) || 48)));
 
 function makePuzzle(count, seed, img) {
   const W = img.width, H = img.height, L = Math.max(W, H);
@@ -31,14 +33,13 @@ function makePuzzle(count, seed, img) {
   shadow.width = Math.ceil(atlas.width / 2); shadow.height = Math.ceil(atlas.height / 2);
   const sg = shadow.getContext("2d"), FAR = 20000;
   sg.shadowColor = "rgba(45,25,10,1)"; sg.shadowBlur = Math.max(2, s * 0.05); sg.shadowOffsetX = FAR;
-  const d = Math.min(6, Math.max(1, s * 0.025));   // bevel depth: thin like tanggle's emboss, capped so big pieces stay crisp
+  const d = Math.min(6, Math.max(1, s * 0.025));   // bevel depth: thin cardboard emboss, capped so big pieces stay crisp
   g.lineJoin = "round";
   for (const p of puz.pieces) {
     const ax = p.col * sw, ay = p.row * sh, ox = p.x - puz.pad, oy = p.y - puz.pad;
     const path = new Path2D(); trace(path, p.outline, ox, oy);
     g.save(); g.translate(ax, ay);
     g.save(); g.clip(path); g.drawImage(img, -ox, -oy);
-    // cardboard bevel: light on the top-left inner edge, shade on the bottom-right (outline strokes shifted, clipped to the piece)
     for (const [k, w, a] of [[1, 4, 0.1], [1, 2, 0.36]]) {
       g.save(); g.translate(d * k, d * k); g.lineWidth = d * w; g.strokeStyle = `rgba(255,255,255,${a + 0.05})`; g.stroke(path); g.restore();
       g.save(); g.translate(-d * k, -d * k); g.lineWidth = d * w; g.strokeStyle = `rgba(70,40,15,${a})`; g.stroke(path); g.restore();
@@ -54,85 +55,85 @@ function makePuzzle(count, seed, img) {
   return { ...puz, W, H, L, img, atlas, shadow, seed, count };
 }
 
-// Free table slots outside the build zone, shuffled. The table grows until every piece has a slot.
-function scatterSlots(puz, portrait, r) {
-  const { W, H, cw, ch, pad } = puz;
-  const sx = cw + pad * 1.4, sy = ch + pad * 1.4;
-  let t, slots;
-  for (let k = 0; ; k += 0.15) {
-    t = portrait ? { x0: -(0.2 + k) * W, x1: (1.2 + k) * W, y0: -(1.15 + k) * H, y1: (2.15 + k) * H }
-      : { x0: -(0.6 + k) * W, x1: (1.6 + k) * W, y0: -(0.45 + k) * H, y1: (1.45 + k) * H };
-    slots = [];
-    for (let y = t.y0; y + sy <= t.y1; y += sy) for (let x = t.x0; x + sx <= t.x1; x += sx)
-      if (x + sx < -pad || x > W + pad || y + sy < -pad || y > H + pad) slots.push([x + pad * 0.7, y + pad * 0.7]);
-    if (slots.length >= puz.pieces.length) break;
-  }
-  if (r) for (let i = slots.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [slots[i], slots[j]] = [slots[j], slots[i]]; }
-  return { slots, table: t };
+// ---- table layout: an even lattice of slots in rings around the frame (like tanggle's starting layout) ----
+// The lattice is stretched a little so the first ring sits the same gap away on every side of the frame.
+function lattice(puz) {
+  const { W, H, cw, ch, pad } = puz, gap = pad * 1.1;
+  const mx = Math.max(1, Math.round((W + 2 * gap + cw) / (cw + pad * 1.5))), my = Math.max(1, Math.round((H + 2 * gap + ch) / (ch + pad * 1.5)));
+  const sx = (W + 2 * gap + cw) / mx, sy = (H + 2 * gap + ch) / my;
+  // cell (j, i): top-left at (-gap - cw + j * sx, -gap - ch + i * sy); j in 1..mx-1 and i in 1..my-1 is over the frame
+  return { mx, my, sx, sy, at: (j, i) => [-gap - cw + j * sx, -gap - ch + i * sy] };
 }
-
-// Three sorting trays beside the table: a column on the left (landscape) or a row on top (portrait).
-// The Edges tray gets half the space.
-const TRAY_SHARE = [0.5, 0.25, 0.25];
-function trayRects(puz, t, portrait) {
-  const { W, H, pad, cw, ch, cols, rows } = puz, { sx, sy } = trayStep(puz), out = [];
-  const gaps = pad * (TRAY_SHARE.length - 1);
-  const edgeArea = (2 * (cols + rows) - 4) * 0.81 * sx * sy;   // all edge pieces at 90% spacing
-  if (portrait) {
-    const free = t.x1 - t.x0 - gaps, th = Math.max(0.5 * H, 2 * sy + pad, edgeArea / (free * TRAY_SHARE[0]) + ch + pad * 1.6);
-    let x = t.x0;
-    for (const f of TRAY_SHARE) { out.push({ x0: x, x1: x + free * f, y0: t.y0 - pad - th, y1: t.y0 - pad }); x += free * f + pad; }
-  } else {
-    const free = t.y1 - t.y0 - gaps, tw = Math.max(0.55 * W, 2 * sx + pad, edgeArea / (free * TRAY_SHARE[0]) + cw + pad * 1.2);
-    let y = t.y0;
-    for (const f of TRAY_SHARE) { out.push({ x0: t.x0 - pad - tw, x1: t.x0 - pad, y0: y, y1: y + free * f }); y += free * f + pad; }
+// `n` slots, inner rings first, rings shaped so the whole table matches the screen's aspect (`aspect` = width / height)
+function ringSlots(puz, n, aspect) {
+  const L = lattice(puz), { mx, my, sx, sy } = L;
+  let best = null;
+  for (let rx = 1; rx <= 40; rx++) for (let ry = 1; ry <= 40; ry++) {   // always at least one ring on every side, like tanggle
+    const cols = mx + 2 * rx - 1, rows = my + 2 * ry - 1, cap = cols * rows - (mx - 1) * (my - 1) * 1;
+    if (cap < n) continue;
+    const w = (cols + 1) * sx, h = (rows + 1) * sy, score = Math.abs(Math.log(w / h / aspect)) + (cap - n) / Math.max(n, 8) * 0.6;
+    if (!best || score < best.score) best = { rx, ry, score };
   }
-  return out;
+  best ??= { rx: 1, ry: 1 };
+  const out = [];
+  for (let j = 1 - best.rx; j <= mx + best.rx - 1; j++) for (let i = 1 - best.ry; i <= my + best.ry - 1; i++) {
+    const ringX = j <= 0 ? 1 - j : j >= mx ? j - mx + 1 : 0, ringY = i <= 0 ? 1 - i : i >= my ? i - my + 1 : 0;
+    if (!ringX && !ringY) continue;
+    const [x, y] = L.at(j, i);
+    // c: distance of the slot's centre from the frame's centre (so a part-filled outer ring stays symmetric)
+    out.push({ x, y, d: Math.max(ringX / Math.max(1, best.rx), ringY / Math.max(1, best.ry)), c: Math.hypot(x + puz.cw / 2 - puz.W / 2, y + puz.ch / 2 - puz.H / 2) });
+  }
+  out.sort((a, b) => a.d - b.d || a.c - b.c);
+  return out.slice(0, n).map((q) => [q.x, q.y]);
 }
-const trayStep = ({ cw, ch, pad }) => ({ sx: cw + pad * 0.9, sy: ch + pad * 0.9 });
+// slots in the zones the player picked (3 x 3 around and over the frame: 0 = NW ... 4 = centre ... 8 = SE)
+function zoneSlots(puz, zones, n) {
+  const L = lattice(puz), { mx, my } = L, out = [];
+  for (let r = 1; out.length < n && r <= 60; r++) {
+    out.length = 0;
+    for (let j = 1 - r; j <= mx + r - 1; j++) for (let i = 1 - r; i <= my + r - 1; i++) {
+      const zx = j <= 0 ? 0 : j >= mx ? 2 : 1, zy = i <= 0 ? 0 : i >= my ? 2 : 1;
+      if (!zones.has(zy * 3 + zx)) continue;
+      const [x, y] = L.at(j, i);
+      out.push({ x, y, c: Math.max(j <= 0 ? 1 - j : j >= mx ? j - mx + 1 : 0, i <= 0 ? 1 - i : i >= my ? i - my + 1 : 0) });
+    }
+  }
+  out.sort((a, b) => a.c - b.c || a.y - b.y || a.x - b.x);
+  return out.slice(0, n).map((q) => [q.x, q.y]);
+}
+const shuffle = (a, r = Math.random) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const isEdge = (b, i) => { const c = i % b.cols, r = (i / b.cols) | 0; return c === 0 || r === 0 || c === b.cols - 1 || r === b.rows - 1; };
 
 class Desk extends Phaser.Scene {
   constructor() { super("desk"); }
-
-  preload() {
-    for (const name of ["tray", "paper", "frame", "washi-0", "washi-1", "cat", "mug", "plant", "pencils"]) if (!this.textures.exists(name)) this.load.image(name, `assets/art/${name}.webp`);
-    if (!this.textures.exists("desk-wood")) this.load.image("desk-wood", "assets/art/desk-wood.jpg");
-  }
 
   init(data) {
     this.saved = data.save ?? null;
     this.item = data.item; this.picture = data.picture;
     this.count = this.saved?.count ?? data.count ?? Number(params.get("n") ?? 48);
     this.seed = this.saved?.seed ?? data.seed ?? Number(params.get("seed") ?? (Date.now() % 1e9));
+    // options from "New puzzle": hard mode (pieces start turned), mystery (no preview), the crop of the picture
+    this.hard = this.saved?.hard ?? data.hard ?? params.has("hard");
+    this.mystery = this.saved?.mystery ?? data.mystery ?? false;
+    this.crop = this.saved?.crop ?? data.crop ?? null;
   }
 
   create() {
     const cam = this.cameras.main;
-    const portrait = cam.height > cam.width;
     const puz = (this.puz = makePuzzle(this.count, this.seed, this.picture));
-    const r = rng(this.seed ^ 0x9e37);
-    const { slots, table } = scatterSlots(puz, portrait, r);
-    this.table = table;
-    this.trays = trayRects(puz, table, portrait).map((rect) => ({ ...rect, list: [] }));
-    const box = (all) => { const m = puz.pad * 0.5; return { x0: Math.min(...all.map((q) => q.x0)) - m, x1: Math.max(...all.map((q) => q.x1)) + m, y0: Math.min(...all.map((q) => q.y0)) - m, y1: Math.max(...all.map((q) => q.y1)) + m }; };
-    this.views = { open: box([table, ...this.trays]), closed: box([table]) };
-    // phones keep the trays in a drawer (closed at start) so the table gets the room
-    this.drawer = portrait;
-    this.traysOpen = !portrait;
-    this.view = this.traysOpen ? this.views.open : this.views.closed;
     let b;
-    if (this.saved) {
-      b = this.board = load(this.saved.board, puz.cw, puz.ch);
-      this.saved.trays.forEach((list, k) => (this.trays[k].list = list.slice()));
-    } else {
+    if (this.saved) b = this.board = load(this.saved.board, puz.cw, puz.ch);
+    else {
       b = this.board = createBoard(puz.cols, puz.rows, puz.cw, puz.ch);
-      puz.pieces.forEach((p, i) => {
-        const [x, y] = slots[i];
-        b.x[i] = x + (r() - 0.5) * puz.pad * 0.6;
-        b.y[i] = y + (r() - 0.5) * puz.pad * 0.6;
-      });
+      const slots = ringSlots(puz, puz.pieces.length, this.aspect());
+      const order = shuffle(puz.pieces.map((p) => p.i), rng(this.seed ^ 0x9e37));
+      order.forEach((i, k) => { b.x[i] = slots[k][0]; b.y[i] = slots[k][1]; });
     }
+
+    // hard mode: each piece starts turned 0/90/180/270 degrees; double-click / double-tap turns it
+    this.rot = new Uint8Array(puz.pieces.length);
+    if (this.saved?.rot) this.rot.set(this.saved.rot);
+    else if (this.hard) { const r = rng(this.seed ^ 0x51ed); for (let i = 0; i < this.rot.length; i++) this.rot[i] = Math.floor(r() * 4); }
 
     for (const key of ["atlas", "shadow", "picture"]) if (this.textures.exists(key)) this.textures.remove(key);
     const tex = this.textures.addCanvas("atlas", puz.atlas), stex = this.textures.addCanvas("shadow", puz.shadow);
@@ -143,7 +144,8 @@ class Desk extends Phaser.Scene {
     this.textures.addCanvas("picture", puz.img);
     if (!this.textures.exists("spark")) this.textures.addCanvas("spark", sparkDot());
 
-    this.drawDesk();
+    // the frame: a thin outline where the picture goes (redrawn on zoom so it stays ~1.5 screen px)
+    this.frameLine = this.add.graphics();
     this.shadowLayer = this.add.layer();
     this.pieceLayer = this.add.layer();
     this.shadows = []; this.sprites = [];
@@ -151,24 +153,25 @@ class Desk extends Phaser.Scene {
       this.shadows.push(this.shadowLayer.add(this.add.image(0, 0, "shadow", p.i).setOrigin(0).setScale(2).setAlpha(SHADOW_A)));
       this.sprites.push(this.pieceLayer.add(this.add.image(0, 0, "atlas", p.i).setOrigin(0)));
     }
-    // see-through picture over the build zone while the preview is held
+    // see-through picture in the frame while the preview is held (Space / long press on Preview)
     this.ghost = this.add.image(0, 0, "picture").setOrigin(0).setAlpha(0).setDepth(1e9);
-    // little sparkles when pieces snap together
     const ps = Math.min(puz.cw, puz.ch);
     this.sparks = this.add.particles(0, 0, "spark", { emitting: false, lifespan: 520, speed: { min: ps * 0.6, max: ps * 1.6 }, scale: { start: (ps * 0.22) / 64, end: 0 },
       alpha: { start: 0.95, end: 0 }, blendMode: "ADD" }).setDepth(1e9 + 2);
     this.lift = null;
     this.top = 0;
-    if (this.saved) {   // keep stacking order: bigger groups (usually the work in progress) lower, loose pieces on top
-      const roots = [...new Set(puz.pieces.map((p) => find(b, p.i)))].sort((a, c) => group(b, c).length - group(b, a).length);
-      for (const g of roots) this.raise(g);
-    }
+    // stacking order: pieces in the frame lowest, then big groups, loose pieces on top
+    const roots = [...new Set(puz.pieces.map((p) => find(b, p.i)))].sort((a, c) => (this.locked(c) - this.locked(a)) || group(b, c).length - group(b, a).length);
+    for (const g of roots) this.raise(g);
+    this.setDesk(ui.desk());
+    this.shadowLayer.setVisible(ui.opts.shadows);
     this.fit(false);
     this.syncAll();
-    this.setTrays(this.traysOpen, false);
 
     this.drag = null; this.pan = null; this.pinch = null;
     this.input.addPointer(1);
+    this.input.mouse?.disableContextMenu();
+    this.pocket = [];
     this.input.on("pointerdown", (p) => this.down(p));
     this.input.on("pointermove", (p) => this.move(p));
     this.input.on("pointerup", (p) => this.up(p));
@@ -183,8 +186,8 @@ class Desk extends Phaser.Scene {
     this.started = this.clock.base > 0;
     if (this.started) this.clock.since = performance.now();
     this.finished = 0;
-    // time-lapse recording: start positions + every drop / tray / tidy move (replayed on the finish screen)
-    this.rec = this.saved ? this.saved.rec ?? null : { start: [...b.x].flatMap((x, i) => [R1(x), R1(b.y[i])]), ev: [] };
+    // time-lapse recording: start positions + every drop / organize move (replayed on the finish screen)
+    this.rec = this.saved ? this.saved.rec ?? null : { start: [...b.x].flatMap((x, i) => [R1(x), R1(b.y[i])]), rot0: [...this.rot], ev: [] };
     this.stats = { moves: 0, streak: 0, best: 0, ...(this.saved?.stats ?? {}) };
     this.glows = new Map();
     this.glowPulse = { a: 1 };
@@ -196,88 +199,49 @@ class Desk extends Phaser.Scene {
     if (!this.saved) this.saveSoon();
   }
 
-  // Cake Tower style desk art from Flow (tools/process_art.py): wood planks, a paper sheet with washi tape under the
-  // build zone, wooden trays. Paper, trays and the finish frame are NineSlices so they stretch to any size.
-  drawDesk() {
-    const v = this.views.open, { W, H, pad } = this.puz, L = Math.max(W, H), s = Math.min(this.puz.cw, this.puz.ch);
-    // wood tiles over the view and the zoomed-out margin, mirrored every other tile so the edges meet seamlessly
-    // (a TileSprite would allocate a world-sized canvas)
-    this.woodTiles = [];
-    const tw = L * 1.1, span = Math.max(v.x1 - v.x0, v.y1 - v.y0) * 1.2, cx = (v.x0 + v.x1) / 2, cy = (v.y0 + v.y1) / 2;
-    for (let y = Math.floor((cy - span) / tw) * tw; y < cy + span; y += tw)
-      for (let x = Math.floor((cx - span) / tw) * tw; x < cx + span; x += tw)
-        this.woodTiles.push(this.add.image(x + tw / 2, y + tw / 2, "desk-wood").setScale((tw / 1024) * 1.004).setFlip(Math.round(x / tw) % 2 !== 0, Math.round(y / tw) % 2 !== 0));
-    this.setDesk(ui.desk());
-    // desk props (cat, mug, plant, pencils) lie ON the desk at the corners of the play area: drawn under the paper,
-    // trays and pieces, so they can never cover a piece, a tray or a label at any screen size
-    const o = this.views.open;
-    const prop = (key, x, y, w, angle) => {
-      const im = this.textures.get(key).getSourceImage(), k = w / im.width;
-      this.add.image(x + w * 0.02, y + w * 0.04, key).setScale(k).setAngle(angle).setTint(0x3c2410).setAlpha(0.22);   // soft contact shadow
-      this.add.image(x, y, key).setScale(k).setAngle(angle);
-    };
-    prop("cat", o.x0 + L * 0.06, o.y1 + L * 0.04, L * 0.34, 10);
-    prop("mug", o.x1 - L * 0.02, o.y1 + L * 0.03, L * 0.2, -8);
-    prop("plant", o.x1 + L * 0.04, o.y0 - L * 0.01, L * 0.22, 0);
-    prop("pencils", o.x0 - L * 0.02, o.y0 - L * 0.04, L * 0.2, -20);
-    // paper sheet under the build zone: soft layered shadow, the sheet, washi tape on two corners
-    const g = this.add.graphics(), m = pad * 0.6, k = L / 1024;
-    for (let q = 6; q >= 1; q--) g.fillStyle(0x3c2410, 0.035).fillRoundedRect(-m - q * s * 0.02 + s * 0.03, -m - q * s * 0.02 + s * 0.05, W + 2 * m + q * s * 0.04, H + 2 * m + q * s * 0.04, s * 0.08);
-    this.add.nineslice(W / 2, H / 2, "paper", null, (W + 2 * m) / k, (H + 2 * m) / k, 50, 50, 50, 50).setScale(k);
-    const tape = (x, y, key) => this.add.image(x, y, key).setScale((L * 0.14) / 260).setAngle(48);
-    tape(-m + L * 0.015, -m + L * 0.005, "washi-0"); tape(W + m - L * 0.015, H + m - L * 0.005, "washi-1");
-    // wooden trays with a soft shadow; the rim scales with the piece size
-    const tg = this.add.graphics(), rim = Math.max(4, pad * 0.18), tk = Math.max(0.4, pad / 70);
-    this.trayArt = [tg];
-    this.trays.forEach((t, n) => {
-      const w = t.x1 - t.x0, h = t.y1 - t.y0;
-      for (let q = 4; q >= 1; q--) tg.fillStyle(0x3c2410, 0.06).fillRoundedRect(t.x0 - q * rim * 0.3 + rim * 0.3, t.y0 - q * rim * 0.3 + rim * 0.6, w + q * rim * 0.6, h + q * rim * 0.6, pad * 0.45);
-      this.trayArt.push(this.add.nineslice(t.x0 + w / 2, t.y0 + h / 2, "tray", null, w / tk, h / tk, 110, 110, 110, 110).setScale(tk));
-      // name tag: a cream stationery label clipped onto the tray's top rim (outside the piece area), dark ink,
-      // kept at a readable size on screen by scaleLabels()
-      const fs = Math.round(s * 0.3), text = this.add.text(0, 0, "", { fontFamily: "Fredoka, system-ui, sans-serif", fontStyle: "700", fontSize: `${fs}px`, color: "#4a2814", resolution: 2 }).setOrigin(0, 0.5);
-      const tag = this.add.container(t.x0 + rim * 2.6, t.y0 + rim * 0.4, [this.add.graphics(), text]);
-      tag.setDepth(1e9 - 1);   // always above the pieces filed in the tray
-      tag.fs = fs; tag.maxW = w - rim * 5; tag.name0 = n === 0 ? "Edges" : `Tray ${n + 1}`;
-      t.tag = tag;
-      this.trayArt.push(tag);
-    });
-    this.trays.forEach((t) => this.labelTray(t));
+  // a piece is "in the frame" (locked, like tanggle) when it sits exactly on its spot in the picture
+  locked(i) { const b = this.board; return !this.rot?.[i] && Math.abs(b.x[i] - (i % b.cols) * b.cw) < 0.5 && Math.abs(b.y[i] - ((i / b.cols) | 0) * b.ch) < 0.5; }
+  lockedGroup(i) { return group(this.board, i).some((k) => this.locked(k)); }
+
+  // ---- table colour + frame outline ----
+  setDesk(d) {
+    this.cameras.main.setBackgroundColor(d.color);
+    this.dark = lum(d.color) < 0.45;
+    document.body.style.background = d.color;
+    document.documentElement.classList.toggle("dark-desk", this.dark);
+    this.drawFrame();
   }
-  labelTray(t) {
-    const tag = t.tag, [g, text] = tag.list, n = t.list.length;
-    text.setText(n ? `${tag.name0} · ${n}` : tag.name0);
-    const px = tag.fs * 0.55, h = tag.fs * 1.5, w = text.width + px * 2, r = h / 2, line = Math.max(2, tag.fs * 0.11);
-    text.setPosition(px, 0);
-    g.clear().fillStyle(0x3c2410, 0.25).fillRoundedRect(line, -h / 2 + line * 1.4, w, h, r)
-      .fillStyle(0xfff8ee, 1).fillRoundedRect(0, -h / 2, w, h, r).lineStyle(line, 0x7a4a2e, 1).strokeRoundedRect(0, -h / 2, w, h, r);
-    tag.w = w;
-    this.scaleLabels();
-  }
-  // tray tags never shrink below ~15 CSS px text on screen (zoomed out, phones) and never grow wider than their tray
-  scaleLabels() {
-    const z = this.cameras.main.zoom;
-    for (const t of this.trays ?? []) {
-      const tag = t.tag;
-      if (!tag?.w) continue;
-      const k = Math.min(Math.max(1, (15 * DPR) / (tag.fs * z)), Math.max(1, tag.maxW / tag.w));
-      tag.setScale(k);
-    }
+  drawFrame() {
+    const { W, H } = this.puz, z = this.cameras.main.zoom, w = (1.6 * DPR) / z;
+    this.frameLine.clear().lineStyle(w, this.dark ? 0xfff8ee : 0x7a4a2e, this.dark ? 0.35 : 0.32).strokeRect(-w / 2, -w / 2, W + w, H + w);
   }
 
   // ---- camera ----
-  // the HUD bar sits over the top of the canvas: fit the view below it
-  hudH() { return ((document.querySelector(".bar")?.getBoundingClientRect().bottom ?? 0) + 8) * DPR; }
-  fitZoom(rect = this.view) {
+  // the toolbar floats over the top of the canvas: fit the view below it
+  // (on phones the progress sits under it, so that counts too)
+  hudH() {
+    const t = document.querySelector(".tools")?.getBoundingClientRect().bottom ?? 0, h = document.querySelector(".hud")?.getBoundingClientRect() ?? { bottom: 0, left: 1e9 };
+    return (Math.max(t, h.left < innerWidth * 0.55 || innerWidth <= 700 ? h.bottom : 0) + 10) * DPR;
+  }
+  aspect() { const cam = this.cameras.main; return cam.width / Math.max(1, cam.height - this.hudH()); }
+  // everything on the table: the frame and every piece
+  tableRect() {
+    const { W, H, cw, ch, pad } = this.puz, b = this.board;
+    let x0 = 0, y0 = 0, x1 = W, y1 = H;
+    for (let i = 0; i < b.x.length; i++) { x0 = Math.min(x0, b.x[i]); y0 = Math.min(y0, b.y[i]); x1 = Math.max(x1, b.x[i] + cw); y1 = Math.max(y1, b.y[i] + ch); }
+    return { x0: x0 - pad * 1.2, y0: y0 - pad * 1.2, x1: x1 + pad * 1.2, y1: y1 + pad * 1.2 };
+  }
+  fitZoom(rect = this.tableRect()) {
     const cam = this.cameras.main;
     return Math.min(cam.width / (rect.x1 - rect.x0), (cam.height - this.hudH()) / (rect.y1 - rect.y0));
   }
-  zoomRange() { const f = this.fitZoom(); return [f * 0.7, Math.max(f * 2, (220 * DPR) / this.puz.cw)]; }
-  fit(animate, rect = this.view) {
+  zoomRange() { const f = this.fitZoom(); return [f * 0.5, Math.max(f * 2.5, (260 * DPR) / this.puz.cw)]; }
+  fit(animate, rect = this.tableRect()) {
     const cam = this.cameras.main, z = this.fitZoom(rect);
+    this.stopGlide();
     const cx = (rect.x0 + rect.x1) / 2, cy = (rect.y0 + rect.y1) / 2 - this.hudH() / (2 * z);
-    if (!animate || REDUCED) { cam.setZoom(z); cam.centerOn(cx, cy); return; }
-    this.tweens.add({ targets: cam, zoom: z, scrollX: cx - cam.width / 2, scrollY: cy - cam.height / 2, duration: 900, ease: "Sine.easeInOut" });
+    if (!animate || REDUCED) { cam.setZoom(z); cam.centerOn(cx, cy); this.syncAll(); return; }
+    this.tweens.add({ targets: cam, zoom: z, scrollX: cx - cam.width / 2, scrollY: cy - cam.height / 2, duration: 700, ease: "Sine.easeInOut" });
   }
   toWorld(sx, sy) {
     const cam = this.cameras.main;
@@ -300,13 +264,28 @@ class Desk extends Phaser.Scene {
   sync(i) {
     const { pad } = this.puz, z = this.cameras.main.zoom, b = this.board;
     for (const m of group(b, i)) {
-      const L = this.lift?.set.has(m) ? this.lift : null, k = L ? L.k : 1, h = L ? L.h : 0;   // only the pieces that were picked up
+      const L = this.lift?.set.has(m) ? this.lift : null, k = L ? L.k : 1, h = L ? L.h : 0;
       const off = ((3 + 11 * h) * DPR) / z;
       let x = b.x[m] - pad, y = b.y[m] - pad;
       if (L) { x = L.ax + (x - L.ax) * k; y = L.ay + (y - L.ay) * k; }
-      this.sprites[m].setPosition(x, y).setScale(k);
-      this.shadows[m].setPosition(x + off * 0.5, y + off).setScale(2 * k * (1 + 0.03 * h)).setAlpha(this.finished ? 0.18 : SHADOW_A - 0.12 * h);
+      const hx = (this.puz.cw / 2 + pad) * k, hy = (this.puz.ch / 2 + pad) * k, ang = this.rotAngle(m);   // turned around the cell centre
+      this.sprites[m].setOrigin(0.5).setPosition(x + hx, y + hy).setScale(k).setAngle(ang);
+      this.shadows[m].setOrigin(0.5).setPosition(x + hx + off * 0.5, y + hy + off).setScale(2 * k * (1 + 0.03 * h)).setAngle(ang).setAlpha(this.finished ? 0.12 : SHADOW_A - 0.12 * h);
     }
+  }
+  rotAngle(i) { return this.turning?.i === i ? this.turning.a : this.rot[i] * 90; }
+  // hard mode: turn a loose piece a quarter clockwise
+  turn(i) {
+    if (group(this.board, i).length > 1 || this.lockedGroup(i)) return;
+    const from = this.rot[i] * 90;
+    this.rot[i] = (this.rot[i] + 1) % 4;
+    this.rec?.ev.push(["r", i, this.rot[i]]);
+    audio.play("pick");
+    if (REDUCED) { this.sync(i); this.saveSoon(); return; }
+    this.turning = { i, a: from };
+    this.tweens.add({ targets: this.turning, a: from + 90, duration: 160, ease: "Back.easeOut", onUpdate: () => this.sync(i),
+      onComplete: () => { this.turning = null; this.sync(i); } });
+    this.saveSoon();
   }
   endLift() {
     const L = this.lift;
@@ -315,7 +294,6 @@ class Desk extends Phaser.Scene {
     this.lift = null;
     this.sync(L.i);
   }
-  // tween the lift of piece i's group to scale k / height h; then optional chained step
   liftTo(k, h, ms, ease = "Sine.easeOut", then) {
     const L = this.lift;
     if (!L) return;
@@ -327,15 +305,22 @@ class Desk extends Phaser.Scene {
     const seen = new Set();
     for (let i = 0; i < this.sprites.length; i++) { const g = find(this.board, i); if (!seen.has(g)) { seen.add(g); this.sync(i); } }
     this.shadowZoom = this.cameras.main.zoom;
-    this.scaleLabels();
+    this.drawFrame();
   }
   hit(wx, wy) {
     const { pad, cw, ch, pieces } = this.puz, b = this.board, ctx = hitCtx;
     let best = -1, bestDepth = -1;
     for (let i = 0; i < pieces.length; i++) {
-      const lx = wx - b.x[i], ly = wy - b.y[i];
-      if (lx < -pad || ly < -pad || lx > cw + pad || ly > ch + pad) continue;
-      if (!this.sprites[i].visible) continue;
+      if (this.pocket?.includes(i)) continue;
+      let lx = wx - b.x[i], ly = wy - b.y[i];
+      const r = this.rot[i];
+      if (r) {   // turn the point back around the cell centre
+        const dx = lx - cw / 2, dy = ly - ch / 2;
+        [lx, ly] = r === 1 ? [dy, -dx] : r === 2 ? [-dx, -dy] : [-dy, dx];
+        lx += cw / 2; ly += ch / 2;
+      }
+      const m = Math.max(cw, ch) - Math.min(cw, ch);
+      if (lx < -pad - m || ly < -pad - m || lx > cw + pad + m || ly > ch + pad + m) continue;
       const d = this.sprites[i].depth;
       if (d >= bestDepth && ctx.isPointInPath(pieces[i].path, lx, ly)) { best = i; bestDepth = d; }
     }
@@ -345,102 +330,80 @@ class Desk extends Phaser.Scene {
     for (const k of group(this.board, i)) { this.sprites[k].setDepth(++this.top); this.shadows[k].setDepth(this.top); }
   }
 
-  // Desk surface the player picked: tinted wood, or a plain colour like tanggle's backgrounds
-  setDesk(d) {
-    const wood = d.kind === "wood";
-    for (const t of this.woodTiles) t.setVisible(wood).setTint(wood ? d.tint : 0xffffff);
-    this.cameras.main.setBackgroundColor(wood ? "#8a6448" : d.color);
+  // ---- pocket (like tanggle's): right-click loose pieces to carry up to 5 along with the cursor ----
+  pocketToggle(p) {
+    const w = this.toWorld(p.x, p.y), i = this.hit(w.x, w.y);
+    if (i < 0) { if (this.pocket.length) this.pocketDrop(w); return; }
+    if (group(this.board, i).length > 1 || this.lockedGroup(i) || this.pocket.length >= POCKET_MAX) return;
+    this.pocket.push(i);
+    this.raise(i);
+    audio.play("pick");
+    this.pocketFollow(p);
   }
-
-  // Drawer (phones): closed trays and the pieces filed in them are hidden and left out of the view.
-  setTrays(open, animate = true) {
-    this.traysOpen = open;
-    for (const o of this.trayArt) o.setVisible(open);
-    for (const t of this.trays) for (const i of t.list) { this.sprites[i].setVisible(open); this.shadows[i].setVisible(open); }
-    this.view = open ? this.views.open : this.views.closed;
-    ui.traysChanged(this);   // first: the label width can change how many rows the HUD wraps to
-    this.fit(animate);
+  pocketFollow(p) {
+    const w = this.toWorld(p.x, p.y), { cw, ch } = this.puz, b = this.board, k = 0.42;
+    this.pocket.forEach((i, n) => { b.x[i] = w.x + cw * (0.35 + n * k) - cw / 2; b.y[i] = w.y + ch * (0.35 + (n % 2) * 0.18) - ch / 2; this.sync(i); });
   }
-
-  // ---- trays: loose pieces dropped in a tray line up in its grid; groups just rest there ----
-  trayAt(i) {
-    if (!this.traysOpen) return -1;
-    const x = this.board.x[i] + this.puz.cw / 2, y = this.board.y[i] + this.puz.ch / 2;
-    return this.trays.findIndex((t) => x > t.x0 && x < t.x1 && y > t.y0 && y < t.y1);
-  }
-  layoutTray(k) {
-    const t = this.trays[k], { pad } = this.puz, b = this.board, n = t.list.length;
-    let { sx, sy } = trayStep(this.puz), cols, rows;
-    for (let f = 1; ; f -= 0.05) {   // a full tray packs tighter (pieces overlap a little) so every piece stays visible
-      cols = Math.max(1, Math.floor((t.x1 - t.x0 - pad * 1.2 - this.puz.cw) / (sx * f)) + 1);
-      rows = Math.max(1, Math.floor((t.y1 - t.y0 - pad * 1.6 - this.puz.ch) / (sy * f)) + 1);
-      if (cols * rows >= n || f < 0.4) { sx *= f; sy *= f; break; }
-    }
-    t.list.forEach((i, m) => {
-      const slot = Math.min(m, cols * rows - 1), extra = m - slot;     // still too full: stack the rest on the last slot
-      b.x[i] = t.x0 + pad * 0.6 + (slot % cols) * sx + extra * pad * 0.15;
-      b.y[i] = t.y0 + pad * 0.6 + Math.floor(slot / cols) * sy + extra * pad * 0.15;
+  pocketDrop(w) {
+    const { cw, ch, pad } = this.puz, b = this.board, list = this.pocket;
+    this.pocket = [];
+    list.forEach((i, n) => {
+      b.x[i] = w.x - cw / 2 + (n - (list.length - 1) / 2) * (cw + pad * 1.2); b.y[i] = w.y - ch / 2;
       this.sync(i);
+      this.rec?.ev.push(["s", [i, R1(b.x[i]), R1(b.y[i])]]);
     });
-    for (const i of t.list) this.raise(i);
-    if (t.tag) this.labelTray(t);
-    this.record(t.list);
-  }
-  leaveTray(i) {
-    const t = this.trays.find((q) => q.list.includes(i));
-    if (!t) return;
-    t.list.splice(t.list.indexOf(i), 1);
-    this.layoutTray(this.trays.indexOf(t));
-  }
-  // HUD button: every loose edge piece not already in a tray goes to the Edges tray
-  edgesToTray() {
-    if (!this.traysOpen) this.setTrays(true);
-    const b = this.board, inTray = new Set(this.trays.flatMap((t) => t.list));
-    const edges = this.puz.pieces.map((p) => p.i).filter((i) => isEdge(b, i) && group(b, i).length === 1 && !inTray.has(i));
-    this.trays[0].list.push(...edges);
-    this.layoutTray(0);
+    audio.play("click");
     this.saveSoon();
-    return edges.length;
   }
 
-  // HUD button: loose single pieces (not in a tray) glide back into neat rows around the paper
-  tidy() {
-    if (this.finished) return 0;
-    const b = this.board, inTray = new Set(this.trays.flatMap((t) => t.list));
-    const loose = this.puz.pieces.map((p) => p.i).filter((i) => group(b, i).length === 1 && !inTray.has(i));
-    const portrait = this.cameras.main.height > this.cameras.main.width;
-    const { W, H } = this.puz;
-    // the ring of table slots closest to the paper, one per loose piece, so the pieces end up in tidy rows around it
-    const slots = scatterSlots(this.puz, portrait, null).slots
-      .map((q) => [q, Math.max(Math.abs(q[0] + this.puz.cw / 2 - W / 2) / W, Math.abs(q[1] + this.puz.ch / 2 - H / 2) / H)])
-      .sort((a, c) => a[1] - c[1]).slice(0, loose.length).map((q) => q[0]);
-    // nearest free slot for each piece, closest pieces first, so things move as little as possible
-    const cx = this.puz.W / 2, cy = this.puz.H / 2, used = new Set(), from = [], to = [];
-    loose.sort((i, j) => Math.hypot(b.x[i] - cx, b.y[i] - cy) - Math.hypot(b.x[j] - cx, b.y[j] - cy));
-    for (const i of loose) {
-      let best = -1, bd = Infinity;
-      slots.forEach(([x, y], k) => { if (used.has(k)) return; const d = Math.hypot(x - b.x[i], y - b.y[i]); if (d < bd) { bd = d; best = k; } });
-      if (best < 0) break;
-      used.add(best); from.push([i, b.x[i], b.y[i]]); to.push(slots[best]);
-    }
-    for (const [i] of from) this.raise(i);
-    this.rec?.ev.push(["s", from.flatMap(([i], k) => [i, R1(to[k][0]), R1(to[k][1])])]);
-    const step = (t) => { from.forEach(([i, x, y], k) => { b.x[i] = x + (to[k][0] - x) * t; b.y[i] = y + (to[k][1] - y) * t; this.sync(i); }); };
-    if (REDUCED) step(1);
-    else { const o = { t: 0 }; this.tweens.add({ targets: o, t: 1, duration: 450, ease: "Cubic.easeInOut", onUpdate: () => step(o.t), onComplete: () => this.saveSoon() }); }
+  // ---- organize (tanggle's Organization menu): loose pieces glide to neat slots ----
+  loose() { const b = this.board; return this.puz.pieces.map((p) => p.i).filter((i) => group(b, i).length === 1 && !this.locked(i)); }
+  glide(ids, slots) {
+    const b = this.board, from = ids.map((i) => [i, b.x[i], b.y[i]]);
+    for (const i of ids) this.raise(i);
+    this.rec?.ev.push(["s", ids.flatMap((i, k) => [i, R1(slots[k][0]), R1(slots[k][1])])]);
+    const step = (t) => from.forEach(([i, x, y], k) => { b.x[i] = x + (slots[k][0] - x) * t; b.y[i] = y + (slots[k][1] - y) * t; this.sync(i); });
+    if (REDUCED) { step(1); this.fit(false); }
+    else { const o = { t: 0 }; this.tweens.add({ targets: o, t: 1, duration: 480, ease: "Cubic.easeInOut", onUpdate: () => step(o.t), onComplete: () => { this.fit(true); this.saveSoon(); } }); }
     audio.play("pick");
     this.saveSoon();
-    return from.length;
+    return ids.length;
+  }
+  // "Organize pieces outside frame": nearest ring slots, each piece to the closest free one
+  organize() {
+    if (this.finished) return 0;
+    const ids = this.loose(), slots = ringSlots(this.puz, ids.length, this.aspect()), b = this.board, used = new Set(), to = [];
+    const cx = this.puz.W / 2, cy = this.puz.H / 2;
+    ids.sort((i, j) => Math.hypot(b.x[i] - cx, b.y[i] - cy) - Math.hypot(b.x[j] - cx, b.y[j] - cy));
+    for (const i of ids) {
+      let best = -1, bd = Infinity;
+      slots.forEach(([x, y], k) => { if (used.has(k)) return; const d = Math.hypot(x - b.x[i], y - b.y[i]); if (d < bd) { bd = d; best = k; } });
+      used.add(best); to.push(slots[best]);
+    }
+    return this.glide(ids, to);
+  }
+  // "Shuffle pieces outside frame"
+  shuffleOut() {
+    if (this.finished) return 0;
+    const ids = this.loose();
+    return this.glide(ids, shuffle(ringSlots(this.puz, ids.length, this.aspect())));
+  }
+  // edge pieces take the ring closest to the frame, the rest go behind them
+  edgesFirst() {
+    if (this.finished) return 0;
+    const b = this.board, ids = this.loose(), edges = ids.filter((i) => isEdge(b, i)), rest = ids.filter((i) => !isEdge(b, i));
+    const { W, H, cw, ch } = this.puz, gap = ([x, y]) => Math.max(-x - cw, x - W, -y - ch, y - H);   // how far a slot is from the frame
+    const slots = ringSlots(this.puz, ids.length, this.aspect()).sort((p, q) => gap(p) - gap(q));
+    return this.glide([...edges, ...rest], [...shuffle(slots.slice(0, edges.length)), ...shuffle(slots.slice(edges.length))]);
+  }
+  // "Organize pieces by zones": every loose piece goes to the picked zones, in rows (or shuffled)
+  toZones(zones, mix) {
+    if (this.finished || !zones.size) return 0;
+    const ids = this.loose(), slots = zoneSlots(this.puz, zones, ids.length);
+    return this.glide(mix ? shuffle(ids) : ids.sort((a, c) => a - c), slots);
   }
 
-  // time-lapse: remember where pieces were put (only loose pieces, groups replay through their drops)
-  record(list) {
-    if (!this.rec || this.replaying || !list.length) return;
-    const b = this.board;
-    this.rec.ev.push(["s", list.flatMap((i) => [i, R1(b.x[i]), R1(b.y[i])])]);
-  }
-
-  // ---- glow on the pieces that are not joined to the big group yet (near the end, or H) ----
+  // ---- glow on the pieces that are not joined to the big group yet (near the end, or R) ----
   updateGlow() {
     const b = this.board, n = this.puz.pieces.length, want = new Set();
     if (!this.finished && (ui.opts.highlight || this.forceGlow)) {
@@ -461,8 +424,15 @@ class Desk extends Phaser.Scene {
   }
 
   // ---- input ----
+  stopGlide() { this.glideTw?.remove(); this.glideTw = null; }
   down(p) {
+    this.stopGlide();   // a new touch stops the table gliding
     if (this.finished) return;
+    if (p.rightButtonDown()) { this.pocketToggle(p); return; }
+    if (this.pocket.length && !p.wasTouch) {        // pocket: a left click on empty table puts the carried pieces down here
+      const w0 = this.toWorld(p.x, p.y);
+      if (this.hit(w0.x, w0.y) < 0) { this.pocketDrop(w0); return; }
+    }
     if (this.drag?.sticky) {   // toggle mode: this tap puts the carried piece down here
       const w = this.toWorld(p.x, p.y), d = this.drag;
       moveGroup(this.board, d.i, w.x - d.x, w.y - d.y);
@@ -480,11 +450,11 @@ class Desk extends Phaser.Scene {
       return;
     }
     const w = this.toWorld(p.x, p.y), i = this.hit(w.x, w.y);
-    if (i >= 0) {
-      // finger drags: the piece rises above the fingertip (like tanggle's touch offset) so you can see where it goes
+    if (i >= 0 && !this.lockedGroup(i)) {           // pieces in the frame stay put; dragging on them moves the table
+      // finger drags: the piece rises above the fingertip (touch offset) so you can see where it goes
       const sticky = ui.opts.toggle;
-      this.drag = { i, x: w.x, y: w.y, id: p.id, sticky, lift: p.wasTouch && !sticky ? window.pd.touchLift() * DPR / this.cameras.main.zoom : 0, lifted: 0 };
-      this.leaveTray(i);
+      this.drag = { i, x: w.x, y: w.y, id: p.id, sticky, lift: p.wasTouch && !sticky ? window.pd.touchLift() * DPR / this.cameras.main.zoom : 0, lifted: 0,
+        sx: p.x, sy: p.y, moved: 0 };
       this.raise(i);
       this.endLift();
       this.lift = { i, set: new Set(group(this.board, i)), k: 1, h: 0, ax: w.x, ay: w.y };
@@ -506,67 +476,94 @@ class Desk extends Phaser.Scene {
       const now = this.toWorld(mid.x, mid.y);
       cam.scrollX += this.pinch.world.x - now.x; cam.scrollY += this.pinch.world.y - now.y;
     } else if (this.drag && (p.id === this.drag.id || this.drag.sticky)) {
-      const w = this.toWorld(p.x, p.y), d = this.drag, up = d.lift - d.lifted;
+      const w = this.toWorld(p.x, p.y), d = this.drag;
+      d.moved = Math.max(d.moved, Math.hypot(p.x - d.sx, p.y - d.sy) / DPR);
+      if (d.moved < 6 && !d.sticky) return;   // a tap (or the first of a double tap): leave the piece where it is
+      const up = d.lift - d.lifted;
       d.lifted = d.lift;
       moveGroup(this.board, d.i, w.x - d.x, w.y - d.y - up);
       d.x = w.x; d.y = w.y;
       if (this.lift) { this.lift.ax = w.x; this.lift.ay = w.y; }
-      this.sync(this.drag.i);
-    } else if (this.pan && p.id === this.pan.id) {
-      cam.scrollX = this.pan.sx - (p.x - this.pan.x) / cam.zoom;
-      cam.scrollY = this.pan.sy - (p.y - this.pan.y) / cam.zoom;
+      this.sync(d.i);
+    } else if (this.pocket.length && !this.drag) this.pocketFollow(p);
+    if (this.pan && p.id === this.pan.id && !this.pinch) {
+      const nx = this.pan.sx - (p.x - this.pan.x) / cam.zoom, ny = this.pan.sy - (p.y - this.pan.y) / cam.zoom, now = performance.now(), dt = Math.max(1, now - (this.pan.t ?? now - 16));
+      this.pan.vx = (nx - cam.scrollX) / dt; this.pan.vy = (ny - cam.scrollY) / dt; this.pan.t = now;
+      cam.scrollX = nx; cam.scrollY = ny;
     }
   }
   up(p) {
     if (this.pinch) { if (!this.input.pointer1.isDown && !this.input.pointer2.isDown) this.pinch = null; return; }
     if (this.drag && p.id === this.drag.id && !this.drag.sticky) this.drop();
-    if (this.pan && p.id === this.pan.id) this.pan = null;
+    if (this.pan && p.id === this.pan.id) {
+      // touch: the table glides on and slows down (deceleration), like tanggle on a phone
+      const { vx = 0, vy = 0, t = 0 } = this.pan, cam = this.cameras.main;
+      this.pan = null;
+      if (p.wasTouch && !REDUCED && performance.now() - t < 80 && Math.hypot(vx, vy) * cam.zoom > 0.25) {
+        const o = { k: 1 };
+        this.glideTw = this.tweens.add({ targets: o, k: 0, duration: 650, ease: "Quad.easeOut", onUpdate: () => { cam.scrollX += vx * 16 * o.k; cam.scrollY += vy * 16 * o.k; } });
+      }
+    }
   }
   drop() {
-    const i = this.drag.i, s = Math.min(this.puz.cw, this.puz.ch);
+    const i = this.drag.i, b = this.board, s = Math.min(this.puz.cw, this.puz.ch), tapped = this.drag.moved < 6 && !this.drag.sticky;
     this.drag = null;
+    if (tapped && this.hard) {   // hard mode: a double tap (double-click) turns the piece
+      const now = performance.now(), dbl = this.lastTap?.i === i && now - this.lastTap.t < 380;
+      this.lastTap = dbl ? null : { i, t: now };
+      if (dbl) { this.liftTo(1, 0, 120); this.turn(i); return; }
+    }
     const tol = Math.min(s * 0.3, (24 * DPR) / this.cameras.main.zoom);   // ~24 screen px, never more than 30% of a piece
-    this.rec?.ev.push(["d", i, R1(this.board.x[i]), R1(this.board.y[i]), R1(tol)]);
-    const joined = snap(this.board, i, tol);
+    this.rec?.ev.push(["d", i, R1(b.x[i]), R1(b.y[i]), R1(tol)]);
+    const fixed = (k) => this.locked(k), turned = (k) => this.rot[k] !== 0;
+    let joined = snap(b, i, tol, fixed, turned);
+    // into the frame: any piece of the group close to its spot in the picture pulls the group in and locks it
+    let framed = false;
+    if (!this.lockedGroup(i) && !turned(i)) for (const k of group(b, i)) {
+      const dx = (k % b.cols) * b.cw - b.x[k], dy = ((k / b.cols) | 0) * b.ch - b.y[k];
+      if (Math.hypot(dx, dy) <= tol) { moveGroup(b, i, dx, dy); joined += snap(b, i, tol, fixed, turned); break; }
+    }
+    framed = this.lockedGroup(i);   // only loose groups are dragged, so locked now = just went into the frame
     const st = this.stats;
-    st.moves++; st.streak = joined ? st.streak + 1 : 0; st.best = Math.max(st.best, st.streak);
-    const L = this.lift, cx = this.board.x[i] + this.puz.cw / 2, cy = this.board.y[i] + this.puz.ch / 2;
+    st.moves++; st.streak = joined || framed ? st.streak + 1 : 0; st.best = Math.max(st.best, st.streak);
+    const L = this.lift, cx = b.x[i] + this.puz.cw / 2, cy = b.y[i] + this.puz.ch / 2;
     if (L) { L.ax = cx; L.ay = cy; }
-    if (joined) {
-      for (const k of group(this.board, i)) this.leaveTray(k);          // a tray piece that got joined leaves its tray
-      this.raise(i);
-      // set down, then a small pop and sparkles at the joint
+    if (joined || framed) {
+      if (this.lockedGroup(i)) { for (const k of group(b, i)) { this.sprites[k].setDepth(-1e6 + k); this.shadows[k].setDepth(-1e6 + k); } }   // framed pieces lie under the loose ones
+      else this.raise(i);
       this.liftTo(1, 0, 70, "Sine.easeIn", () => this.liftTo(1.03, 0.1, 80, "Sine.easeOut", () => this.liftTo(1, 0, 160, "Back.easeOut")));
       if (!REDUCED) this.sparks.explode(joined >= 6 ? 16 : 9, cx, cy);
-      if (!done(this.board)) audio.play(joined >= Math.max(6, this.puz.pieces.length * 0.1) ? "chime" : "click");
-    } else {
-      this.liftTo(1, 0, 150);
-      const k = group(this.board, i).length === 1 ? this.trayAt(i) : -1;
-      if (k >= 0) { this.endLift(); this.trays[k].list.push(i); this.layoutTray(k); }
-    }
+      if (!done(b)) audio.play(joined >= Math.max(6, this.puz.pieces.length * 0.1) ? "chime" : "click");
+      ui.progress(this); this.updateGlow();
+    } else this.liftTo(1, 0, 150);
     this.sync(i);
-    window.pdEvents?.push({ t: "drop", i, joined });
-    if (joined) { ui.progress(this); this.updateGlow(); }
-    if (done(this.board)) this.finish();
+    window.pdEvents?.push({ t: "drop", i, joined, framed });
+    if (done(b)) this.finish();
     this.saveSoon();
   }
   finish() {
     this.finished = performance.now();
     this.clock.base = this.elapsed(); this.clock.since = 0;
-    const { W, H, pad } = this.puz, m = 0.12;
-    this.finishRect = { x0: -W * m - pad, x1: W * (1 + m) + pad, y0: -H * m - pad, y1: H * (1 + m) + pad };
+    const { W, H, pad } = this.puz, b = this.board;
+    ui.progress(this);
+    // assembled away from the frame: glide the whole picture into it
+    const dx = -b.x[0], dy = -b.y[0];
+    if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) {
+      const o = { t: 0, x: b.x[0], y: b.y[0] };
+      this.tweens.add({ targets: o, t: 1, duration: REDUCED ? 0 : 600, ease: "Sine.easeInOut", onUpdate: () => { moveGroup(b, 0, o.x + dx * o.t - b.x[0], o.y + dy * o.t - b.y[0]); this.sync(0); }, onComplete: () => ui.progress(this) });
+    }
+    const m = 0.06;
+    this.finishRect = { x0: -W * m - pad, x1: W * (1 + m) + pad, y0: -H * m - pad, y1: H * (1 + m) + pad + H * 0.32 };   // room for the card below
     this.fit(true, this.finishRect);
     this.updateGlow();
-    this.tweens.add({ targets: this.shadows, alpha: 0.18, duration: 600 });
+    this.tweens.add({ targets: this.shadows, alpha: 0.12, duration: 600 });
     audio.play("click");
     this.time.delayedCall(250, () => audio.play("finish"));
-    // "framed": the seams fade into the whole picture and a simple wooden frame appears around it
-    const fk = (Math.max(W, H) * 0.045) / 80;   // frame border ~4.5% of the picture
-    const frame = this.frameArt = this.add.nineslice(W / 2, H / 2, "frame", null, W / fk + 160, H / fk + 160, 80, 80, 80, 80).setScale(fk).setDepth(1e9 + 1).setAlpha(0);
+    // the seams soften into the whole picture (a hint of them stays, like a real puzzle)
     this.tweens.killTweensOf(this.ghost);
-    this.tweens.add({ targets: [this.ghost, frame], alpha: 1, delay: REDUCED ? 0 : 500, duration: REDUCED ? 0 : 1100, ease: "Sine.easeInOut" });
+    this.tweens.add({ targets: this.ghost, alpha: GHOST_DONE, delay: REDUCED ? 0 : 500, duration: REDUCED ? 0 : 1100, ease: "Sine.easeInOut" });
     ui.finished(this, this.clock.base);
-    if (!REDUCED) this.time.delayedCall(700, () => confetti());
+    if (!REDUCED && ui.opts.confetti) this.time.delayedCall(500, () => confetti());
     this.saveNow();
     lib.addToGallery({ ref: this.item.ref, title: this.item.title, game: this.item.game, pieces: this.puz.pieces.length,
       ms: Math.round(this.clock.base), at: Date.now(), thumb: lib.thumb(this.puz.img) }).then((list) => ui.galleryChanged(list));
@@ -577,7 +574,7 @@ class Desk extends Phaser.Scene {
     if (!hidden && this.started && !this.finished && !this.clock.since) this.clock.since = performance.now();
   }
   showGhost(on) {
-    if (this.finished) return;
+    if (this.finished || this.mystery) return;
     this.tweens.killTweensOf(this.ghost);
     this.tweens.add({ targets: this.ghost, alpha: on ? 0.45 : 0, duration: 180 });
   }
@@ -589,22 +586,29 @@ class Desk extends Phaser.Scene {
     const real = this.board, { cols, rows, cw, ch } = this.puz, n = cols * rows, rb = createBoard(cols, rows, cw, ch);
     for (let i = 0; i < n; i++) { rb.x[i] = this.rec.start[2 * i]; rb.y[i] = this.rec.start[2 * i + 1]; }
     this.board = rb;
-    this.tweens.killTweensOf([this.ghost, this.frameArt]);
-    this.ghost.setAlpha(0); this.frameArt?.setAlpha(0);
-    for (let i = 0; i < n; i++) { this.sprites[i].setVisible(true); this.shadows[i].setVisible(true).setAlpha(SHADOW_A); }
-    const v = this.views.open;
-    this.fit(true, v);
+    const realRot = this.rot;
+    this.rot = Uint8Array.from(this.rec.rot0 ?? new Array(n).fill(0));
+    this.tweens.killTweensOf(this.ghost);
+    this.ghost.setAlpha(0);
+    for (let i = 0; i < n; i++) this.shadows[i].setAlpha(SHADOW_A);
+    this.fit(true);
     this.syncAll();
-    await new Promise((r) => this.time.delayedCall(REDUCED ? 0 : 950, r));
+    await new Promise((r) => this.time.delayedCall(REDUCED ? 0 : 800, r));
+    const homeFixed = (k) => Math.abs(rb.x[k] - (k % cols) * cw) < 0.5 && Math.abs(rb.y[k] - ((k / cols) | 0) * ch) < 0.5, turned = (k) => this.rot[k] !== 0;
     const evs = this.rec.ev, ms = REDUCED ? 0 : Math.max(25, Math.min(260, 11000 / Math.max(1, evs.length)));
     for (const e of evs) {
       if (!this.replaying) break;
       const before = new Map(), after = [];
+      if (e[0] === "r") { this.rot[e[1]] = e[2]; this.sync(e[1]); if (ms) await new Promise((r) => this.time.delayedCall(ms, r)); continue; }
       if (e[0] === "d") {
         const [, i, x, y, tol] = e;
         for (const k of group(rb, i)) before.set(k, [rb.x[k], rb.y[k]]);
         moveGroup(rb, i, x - rb.x[i], y - rb.y[i]);
-        snap(rb, i, tol);
+        snap(rb, i, tol, homeFixed, turned);
+        if (!group(rb, i).some(homeFixed) && !turned(i)) for (const k of group(rb, i)) {
+          const dx = (k % cols) * cw - rb.x[k], dy = ((k / cols) | 0) * ch - rb.y[k];
+          if (Math.hypot(dx, dy) <= tol) { moveGroup(rb, i, dx, dy); snap(rb, i, tol, homeFixed, turned); break; }
+        }
         for (const k of group(rb, i)) { if (!before.has(k)) before.set(k, [rb.x[k], rb.y[k]]); after.push(k); }
       } else {
         const f = e[1];
@@ -620,10 +624,11 @@ class Desk extends Phaser.Scene {
       after.forEach((k, q) => { rb.x[k] = to[q][0]; rb.y[k] = to[q][1]; this.sync(k); });
     }
     this.board = real;
+    this.rot = realRot;
     this.syncAll();
-    for (let i = 0; i < n; i++) this.shadows[i].setAlpha(0.18);
+    for (let i = 0; i < n; i++) this.shadows[i].setAlpha(0.12);
     this.fit(true, this.finishRect);
-    this.tweens.add({ targets: [this.ghost, this.frameArt], alpha: 1, delay: REDUCED ? 0 : 400, duration: REDUCED ? 0 : 900 });
+    this.tweens.add({ targets: this.ghost, alpha: GHOST_DONE, delay: REDUCED ? 0 : 400, duration: REDUCED ? 0 : 900 });
     this.replaying = false;
     window.pdEvents?.push({ t: "timelapse", events: evs.length });
     ui.replayDone();
@@ -631,9 +636,9 @@ class Desk extends Phaser.Scene {
 
   // ---- auto-save (IndexedDB) ----
   snapshot() {
-    return { v: 1, count: this.count, seed: this.seed, L: this.puz.L, image: this.item.ref, board: save(this.board),
-      trays: this.trays.map((t) => t.list.slice()), elapsed: Math.round(this.elapsed()), finished: !!this.finished, at: Date.now(),
-      rec: this.rec, stats: this.stats };
+    return { v: 1, count: this.count, seed: this.seed, L: this.puz.L, image: this.item.ref, board: save(this.board), trays: [],
+      elapsed: Math.round(this.elapsed()), finished: !!this.finished, at: Date.now(), rec: this.rec, stats: this.stats,
+      hard: this.hard, mystery: this.mystery, crop: this.crop, rot: [...this.rot] };
   }
   saveSoon() { clearTimeout(this.saveTimer); this.saveTimer = setTimeout(() => this.saveNow(), 400); }
   saveNow() {
@@ -642,22 +647,30 @@ class Desk extends Phaser.Scene {
     return store.put("current", this.snapshot());
   }
 
-  update() {
+  update(_t, dt) {
+    if (this.drag && !this.drag.sticky && ui.opts.edgeMove) {
+      const p = this.input.activePointer, cam = this.cameras.main, m = 40 * DPR, v = (dt * 0.6 * DPR) / cam.zoom;
+      const ex = p.x < m ? -1 : p.x > cam.width - m ? 1 : 0, ey = p.y < m ? -1 : p.y > cam.height - m ? 1 : 0;
+      if (ex || ey) { cam.scrollX += ex * v; cam.scrollY += ey * v; this.move(p); }
+    }
     if (this.cameras.main.zoom !== this.shadowZoom) this.syncAll();
     ui.tick(this);
   }
 }
 
 const hitCtx = document.createElement("canvas").getContext("2d");
-const SHADOW_A = 0.45;
-const DESKS = {   // desk surface presets (the picker also allows any custom colour)
-  light: { title: "Light wood", kind: "wood", tint: 0xd2ad88 },
-  dark: { title: "Dark wood", kind: "wood", tint: 0x8c6448 },
-  pink: { title: "Pink", kind: "plain", color: "#efc6d0" },
-  mint: { title: "Mint", kind: "plain", color: "#c6e5d4" },
-  lavender: { title: "Lavender", kind: "plain", color: "#d9cef0" },
-  plain: { title: "Plain", kind: "plain", color: "#e9e1d4" },
+const SHADOW_A = 0.45, GHOST_DONE = 0.82, POCKET_MAX = 5;
+const lum = (hex) => { const v = parseInt(hex.slice(1), 16); return (0.299 * (v >> 16) + 0.587 * ((v >> 8) & 255) + 0.114 * (v & 255)) / 255; };
+// table colours (Pieceful pastels + one dark); the colour picker allows any other
+const DESKS = {
+  lavender: { title: "Lavender", color: "#e6dcf0" },
+  cream: { title: "Cream", color: "#f3eadf" },
+  pink: { title: "Pink", color: "#f4d9e0" },
+  mint: { title: "Mint", color: "#d6ecdf" },
+  peach: { title: "Peach", color: "#f6dfcc" },
+  cocoa: { title: "Cocoa (dark)", color: "#2e2328" },
 };
+const DEFAULT_DESK = "lavender";
 
 // soft white dot with a small cross glint, for snap sparkles
 function sparkDot() {
@@ -671,62 +684,46 @@ function sparkDot() {
 }
 const pref = (k, v) => { try { if (v === undefined) return localStorage.getItem(`puzzledesk.${k}`); localStorage.setItem(`puzzledesk.${k}`, v); } catch {} };
 
-// ---- DOM UI (stationery look waits on the art style) ----
+// ---- DOM UI ----
 const ui = {
-  // play options from the Desk & music popover (kept in localStorage)
-  opts: { toggle: pref("toggle") === "1", highlight: pref("highlight") !== "0", reduced: pref("reduced") === "1" },
+  // play options (Settings): kept in localStorage
+  opts: { toggle: pref("toggle") === "1", highlight: pref("highlight") !== "0", reduced: pref("reduced") === "1", confetti: pref("confetti") !== "0",
+    shadows: pref("shadows") !== "0", edgeMove: pref("edgeMove") === "1" },
   init() {
-    // play options
     const setReduced = () => { REDUCED = OS_REDUCED || this.opts.reduced; document.documentElement.classList.toggle("reduced", this.opts.reduced); };
     setReduced();
-    for (const [id, key] of [["toggleMode", "toggle"], ["highlightOn", "highlight"], ["reducedOn", "reduced"]]) {
+    for (const [id, key] of [["toggleMode", "toggle"], ["highlightOn", "highlight"], ["reducedOn", "reduced"], ["confettiOn", "confetti"], ["shadowsOn", "shadows"], ["edgeMove", "edgeMove"]]) {
       $(id).checked = this.opts[key];
       $(id).onchange = () => {
         this.opts[key] = $(id).checked; pref(key, $(id).checked ? "1" : "0");
         if (key === "reduced") setReduced();
         if (key === "highlight") desk()?.updateGlow();
+        if (key === "shadows") desk()?.shadowLayer.setVisible(this.opts.shadows);
         if (key === "toggle" && !$(id).checked && desk()?.drag?.sticky) desk().drop();
       };
     }
     for (const kind of ["music", "sfx"]) {
       const el = $(kind === "music" ? "musicVol" : "sfxVol");
       el.value = Math.round(audio.vol[kind] * 100);
-      el.oninput = () => { audio.unlock(); audio.setVolume(kind, Number(el.value) / 100); };
+      const show = () => { $(kind === "music" ? "musicPct" : "sfxPct").textContent = `${el.value}%`; };
+      el.oninput = () => { audio.unlock(); audio.setVolume(kind, Number(el.value) / 100); show(); };
+      show();
     }
     this.initPreviewBox();
-    this.initBar();
-    this.initCutPreview();
+    this.initPicker();
+    this.initMenus();
     $("replayBtn").onclick = () => { $("done").hidden = true; desk()?.timelapse(); };
-    const sel = $("count");
-    for (const n of COUNTS) sel.add(new Option(`${n} pieces`, n));
-    sel.value = String(params.get("n") ?? 48);
+    $("doneClose").onclick = () => { $("done").hidden = true; };
+    $("downloadBtn").onclick = () => { const s = desk(); if (!s) return; s.puz.img.toBlob ? s.puz.img.toBlob((bl) => save(bl), "image/jpeg", 0.92) : null;
+      function save(bl) { const a = document.createElement("a"); a.href = URL.createObjectURL(bl); a.download = `pieceful-${s.item.title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.jpg`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); } };
     $("new").onclick = () => this.openPicker();
     $("again").onclick = () => this.openPicker();
-    $("start").onclick = () => this.ask(this.choice, Number(sel.value));
-    $("pickClose").onclick = () => { $("picker").hidden = true; };
-    $("photoBtn").onclick = () => $("photoFile").click();
-    $("photoFile").onchange = async () => {
-      const f = $("photoFile").files[0];
-      $("photoFile").value = "";
-      if (!f) return;
-      this.choice = await lib.addPhoto(f);
-      await this.renderPicker();
-      this.drawCut();
-    };
     $("galleryBtn").onclick = () => this.openGallery();
     $("galClose").onclick = () => { $("gallery").hidden = true; };
-    $("traysBtn").onclick = () => desk().setTrays(!desk().traysOpen);
-    // Desk popover: desk surface, music track, sound effects
-    $("deskBtn").onclick = () => { $("settings").hidden = !$("settings").hidden; $("settings").style.top = `${document.querySelector(".bar").getBoundingClientRect().bottom + 10}px`; };
+    // Settings: tabs (Sound, Controls, Accessibility, About)
+    $("settingsBtn").onclick = () => { this.closeMenus(); $("settings").hidden = !$("settings").hidden; this.showSettings(); };
     $("settingsClose").onclick = () => { $("settings").hidden = true; };
-    for (const [id, d] of Object.entries(DESKS)) {
-      const b = document.createElement("button");
-      b.className = "swatch"; b.dataset.desk = id; b.title = d.title; b.setAttribute("aria-label", d.title);
-      b.style.background = d.kind === "wood" ? `#${d.tint.toString(16)}` : d.color;
-      b.onclick = () => this.pickDesk({ id });
-      $("deskSwatches").append(b);
-    }
-    $("deskColor").oninput = () => this.pickDesk({ id: "custom", color: $("deskColor").value });
+    for (const t of document.querySelectorAll("#settings [data-tab]")) t.onclick = () => this.tab(t.dataset.tab);
     for (const [id, label] of [...Object.entries(TRACKS).map(([k, t]) => [k, t.title]), ["off", "Off"]]) {
       const b = document.createElement("button");
       b.textContent = label; b.dataset.track = id;
@@ -734,40 +731,47 @@ const ui = {
       $("tracks").append(b);
     }
     $("sfxOn").onchange = () => { audio.unlock(); audio.setSfx($("sfxOn").checked); };
-    $("creditsBtn").onclick = () => { $("settings").hidden = true; this.showCredits(); };
-    $("creditsClose").onclick = () => { $("credits").hidden = true; };
+    this.showCredits();
+    // table colour popover
+    for (const [id, d] of Object.entries(DESKS)) {
+      const b = document.createElement("button");
+      b.className = "swatch"; b.dataset.desk = id; b.title = d.title; b.setAttribute("aria-label", d.title);
+      b.style.background = d.color;
+      b.onclick = () => this.pickDesk({ id });
+      $("deskSwatches").append(b);
+    }
+    $("deskColor").oninput = () => this.pickDesk({ id: "custom", color: $("deskColor").value });
+    $("deskReset").onclick = () => this.pickDesk({ id: DEFAULT_DESK });
     this.showSettings();
-    // title card: the first touch, click or key anywhere closes it (it never blocks the desk underneath)
+    // title card: the first touch, click or key anywhere closes it (it never blocks the table underneath)
     const closeTitle = () => {
       $("titleCard")?.classList.add("gone"); setTimeout(() => $("titleCard")?.remove(), 400);
       removeEventListener("pointerdown", closeTitle, true); removeEventListener("keydown", closeTitle, true);
     };
     addEventListener("pointerdown", closeTitle, true); addEventListener("keydown", closeTitle, true);
-    // audio unlocks on the first touch/click/key (browser rule)
     for (const ev of ["pointerdown", "keydown"]) addEventListener(ev, () => audio.unlock(), { capture: true });
     addEventListener("keydown", (e) => {
       if (e.key !== "Escape") return;
-      for (const id of ["picker", "gallery", "preview", "warn", "settings", "credits"]) $(id).hidden = true;
+      for (const id of ["picker", "gallery", "preview", "warn", "settings", "zones"]) $(id).hidden = true;
+      this.closeMenus();
       $("previewBtn").classList.remove("on");
     });
     this.setTimer(pref("timer") === "1");
-    $("timerToggle").onclick = () => { this.setTimer($("timer").hidden); pref("timer", $("timer").hidden ? "0" : "1"); };
-    $("edges").onclick = () => desk().edgesToTray();
-    $("tidyBtn").onclick = () => desk().tidy();
-    $("fitBtn").onclick = () => desk().fit(true);
-    // keyboard shortcuts (shown in the button tooltips)
+    $("timerToggle").onchange = () => { this.setTimer($("timerToggle").checked); pref("timer", $("timerToggle").checked ? "1" : "0"); };
+    // keyboard shortcuts, like tanggle's (shown in the menu and the tooltips)
     addEventListener("keydown", (e) => {
-      if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.target.closest?.("input, select") || !desk()) return;
-      const act = { e: () => $("edges").click(), t: () => $("tidyBtn").click(), f: () => $("fitBtn").click(), p: () => $("previewBtn").click(), n: () => $("new").click(),
-        h: () => { const d = desk(); d.forceGlow = !d.forceGlow; d.updateGlow(); } }[e.key.toLowerCase()];
+      if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.target.closest?.("input, select, textarea") || !desk()) return;
+      const act = { o: () => $("orgOutside").click(), k: () => $("orgShuffle").click(), e: () => $("orgEdges").click(), r: () => $("orgGlow").click(),
+        x: () => $("orgCenter").click(), p: () => $("previewBtn").click(), n: () => $("new").click() }[e.key.toLowerCase()];
       if (act) { e.preventDefault(); act(); }
     });
-    $("previewBtn").onclick = () => this.setPreview($("preview").hidden);
+    $("previewBtn").onclick = () => { this.closeMenus(); this.setPreview($("preview").hidden); };
+    $("previewClose").onclick = () => this.setPreview(false);
     $("warnYes").onclick = () => { $("warn").hidden = true; this.start(...this.pending); };
     $("warnNo").onclick = () => { $("warn").hidden = true; if (desk().finished) $("done").hidden = false; };
     for (const b of document.querySelectorAll("button")) b.addEventListener("click", () => b.blur());
-    // hold Space (or press and hold the Preview button) to see the picture over the board
-    addEventListener("keydown", (e) => { if (e.code === "Space" && !e.repeat) { e.preventDefault(); desk()?.showGhost(true); } });
+    // hold Space (or press and hold the Preview button) to see the picture in the frame
+    addEventListener("keydown", (e) => { if (e.code === "Space" && !e.repeat && !e.target.closest?.("input, button")) { e.preventDefault(); desk()?.showGhost(true); } });
     addEventListener("keyup", (e) => { if (e.code === "Space") desk()?.showGhost(false); });
     let hold;
     $("previewBtn").addEventListener("pointerdown", () => { hold = setTimeout(() => { hold = "on"; desk()?.showGhost(true); }, 350); });
@@ -775,6 +779,57 @@ const ui = {
     $("previewBtn").addEventListener("click", (e) => { if (this.skipClick) { this.skipClick = false; e.stopImmediatePropagation(); } }, true);
     document.addEventListener("visibilitychange", () => { desk()?.pause(document.hidden); audio.pause(document.hidden); });
     addEventListener("pagehide", () => desk()?.saveNow());
+  },
+
+  // ---- toolbar menus: Organize, table colour; collapse; fullscreen ----
+  initMenus() {
+    const menus = { organizeBtn: "organize", deskBtn: "deskPop" };
+    for (const [btn, id] of Object.entries(menus)) $(btn).onclick = () => { const open = $(id).hidden; this.closeMenus(); if (open) this.openMenu(btn, id); };
+    addEventListener("pointerdown", (e) => {
+      if (e.target.closest?.(".menu, .tools")) return;
+      this.closeMenus();
+    }, true);
+    for (const b of document.querySelectorAll("#organize button")) b.addEventListener("click", () => this.closeMenus());
+    $("orgOutside").onclick = () => desk()?.organize();
+    $("orgShuffle").onclick = () => desk()?.shuffleOut();
+    $("orgEdges").onclick = () => desk()?.edgesFirst();
+    $("orgGlow").onclick = () => { const d = desk(); if (!d) return; d.forceGlow = !d.forceGlow; d.updateGlow(); };
+    $("orgCenter").onclick = () => desk()?.fit(true);
+    $("orgZones").onclick = () => this.openZones();
+    // zones
+    this.zones = new Set();
+    for (const b of document.querySelectorAll("#zoneGrid button")) b.onclick = () => {
+      const z = Number(b.dataset.z);
+      this.zones.has(z) ? this.zones.delete(z) : this.zones.add(z);
+      b.classList.toggle("on", this.zones.has(z));
+      $("zoneGo").disabled = $("zoneMix").disabled = !this.zones.size;
+    };
+    $("zoneGo").onclick = () => { $("zones").hidden = true; desk()?.toZones(this.zones, false); };
+    $("zoneMix").onclick = () => { $("zones").hidden = true; desk()?.toZones(this.zones, true); };
+    $("zoneCancel").onclick = () => { $("zones").hidden = true; };
+    // collapse the toolbar to a small tab (like tanggle's chevron)
+    $("collapseBtn").onclick = () => { const c = document.querySelector(".tools").classList.toggle("collapsed"); $("collapseBtn").setAttribute("aria-expanded", String(!c)); this.closeMenus(); };
+    const fs = document.fullscreenEnabled;
+    $("fullBtn").hidden = !fs;
+    $("fullBtn").onclick = () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen?.().catch(() => {}); };
+  },
+  openMenu(btn, id) {
+    const m = $(id), b = $(btn).getBoundingClientRect(), bar = document.querySelector(".tools").getBoundingClientRect();
+    m.hidden = false; $(btn).classList.add("on");
+    m.style.top = `${bar.bottom + 8}px`;
+    m.style.left = `${Math.max(8, Math.min(innerWidth - m.offsetWidth - 8, b.left + b.width / 2 - m.offsetWidth / 2))}px`;
+    if (id === "deskPop") this.showSettings();
+  },
+  closeMenus() { for (const [btn, id] of [["organizeBtn", "organize"], ["deskBtn", "deskPop"]]) { $(id).hidden = true; $(btn).classList.remove("on"); } },
+  openZones() {
+    this.zones.clear();
+    for (const b of document.querySelectorAll("#zoneGrid button")) b.classList.remove("on");
+    $("zoneGo").disabled = $("zoneMix").disabled = true;
+    $("zones").hidden = false;
+  },
+  tab(name) {
+    for (const t of document.querySelectorAll("#settings [data-tab]")) t.classList.toggle("on", t.dataset.tab === name);
+    for (const p of document.querySelectorAll("#settings [data-panel]")) p.hidden = p.dataset.panel !== name;
   },
   // credits: built from the track list so a new CC0 track is credited automatically
   showCredits() {
@@ -787,28 +842,30 @@ const ui = {
     add("p", "Café, Rainy day and Night owl: original tracks made in code for Pieceful.");
     for (const T of Object.values(TRACKS)) if (T.credit) add("p", `“${T.credit.title}” by ${T.credit.artist} — `, link(T.credit.url, "OpenGameArt"), " — CC0 (public domain)");
     add("h3", "Art");
-    add("p", "Desk, props and the Cozy café and Desk life pictures: Gianne Angely, made with Google Flow.");
+    add("p", "The Cozy café and Desk life pictures: Gianne Angely, made with Google Flow.");
     add("p", "Pictures from Angel's games: Cake Tower, Claw Friends, Owl Stare and Scaredy Bat art.");
     add("h3", "Tools");
     add("p", "Font: Fredoka (SIL Open Font License). Engine: Phaser 3 (MIT). Sound effects: made in code.");
-    $("credits").hidden = false;
   },
   desk() {
     let p = {};
     try { p = JSON.parse(pref("desk") ?? "{}"); } catch {}
-    return p.id === "custom" && /^#[0-9a-f]{6}$/i.test(p.color ?? "") ? { kind: "plain", color: p.color, id: "custom" } : { ...(DESKS[p.id] ?? DESKS.light), id: DESKS[p.id] ? p.id : "light" };
+    if (p.id === "custom" && /^#[0-9a-f]{6}$/i.test(p.color ?? "")) return { color: p.color, id: "custom" };
+    const id = DESKS[p.id] ? p.id : DEFAULT_DESK;
+    return { ...DESKS[id], id };
   },
   pickDesk(p) { pref("desk", JSON.stringify(p)); desk()?.setDesk(this.desk()); this.showSettings(); },
   showSettings() {
     const d = this.desk();
     for (const b of document.querySelectorAll(".swatch")) b.classList.toggle("on", b.dataset.desk === d.id);
-    if (d.id === "custom") $("deskColor").value = d.color;
+    $("deskColor").value = d.color;
+    $("deskHex").textContent = d.color.toUpperCase();
     for (const b of document.querySelectorAll("#tracks button")) b.classList.toggle("on", b.dataset.track === audio.track);
     $("sfxOn").checked = audio.on.sfx;
   },
-  setTimer(on) { $("timer").hidden = !on; label("timerToggle", on ? "Hide timer" : "Show timer"); },
+  setTimer(on) { $("timer").hidden = !on; $("timerToggle").checked = on; },
   setPreview(on) {
-    if (on) this.placePreview();   // remembered spot, or below the HUD (which wraps on phones)
+    if (on) this.placePreview();
     $("preview").hidden = !on; $("previewBtn").classList.toggle("on", on);
   },
   ask(ref, n) {
@@ -817,57 +874,165 @@ const ui = {
   },
   async start(ref, n) {
     $("picker").hidden = true; $("done").hidden = true;
-    const item = (await lib.find(ref)) ?? (await lib.find(DEFAULT_REF));
-    desk().scene.restart({ item, picture: await lib.picture(item, LONG), count: n, seed: this.pickSeed ?? Date.now() % 1e9 });
+    let item = await lib.find(ref);
+    const crop = item && ref === this.cropRef && !fullCrop(this.crop) ? { ...this.crop } : null;
+    item ??= await lib.find(DEFAULT_REF);
+    desk().scene.restart({ item, picture: await lib.picture(item, LONG, crop), count: n, seed: this.pickSeed ?? Date.now() % 1e9,
+      hard: $("hardMode").checked, mystery: $("mystery").checked, crop });
     this.pickSeed = null;
   },
 
-  // ---- picture picker: packs (locked until enough puzzles are finished) and the player's photos ----
+  // ---- New puzzle: step 1 picture (category chips + grid), step 2 options (cut lines, piece slider) ----
+  initPicker() {
+    const range = $("countRange"), num = $("count");
+    // slider is logarithmic so 12..100 gets as much room as 100..1000
+    const toN = (t) => clampN(MIN_N * Math.pow(MAX_N / MIN_N, t / 1000)), toT = (n) => Math.round((1000 * Math.log(clampN(n) / MIN_N)) / Math.log(MAX_N / MIN_N));
+    range.oninput = () => { num.value = String(toN(Number(range.value))); this.drawCut(); };
+    num.addEventListener("input", () => { range.value = String(toT(num.value)); this.drawCut(); });
+    num.addEventListener("change", () => { num.value = String(clampN(num.value)); range.value = String(toT(num.value)); this.drawCut(); });
+    this.syncRange = () => { range.value = String(toT(num.value)); };
+    num.value = String(clampN(params.get("n") ?? 48));
+    $("start").onclick = () => this.ask(this.choice, clampN(num.value));
+    $("pickClose").onclick = () => { $("picker").hidden = true; };
+    $("pickBack").onclick = () => this.step(1);
+    $("photoBtn").onclick = () => $("photoFile").click();
+    $("photoFile").onchange = async () => {
+      const f = $("photoFile").files[0];
+      $("photoFile").value = "";
+      if (!f) return;
+      this.choice = await lib.addPhoto(f);
+      this.cat = "photos";
+      await this.renderPicker();
+      this.step(2);
+    };
+    $("pickStep2Tab").onclick = () => { if (this.choice) this.step(2); };
+    this.initCrop();
+    $("pickStep1Tab").onclick = () => this.step(1);
+  },
+  step(n) {
+    $("pickStep1").hidden = n !== 1; $("pickStep2").hidden = n !== 2;
+    $("pickStep1Tab").classList.toggle("on", n === 1); $("pickStep2Tab").classList.toggle("on", n === 2);
+    $("pickStep1Tab").classList.toggle("done", n === 2);
+    if (n === 2) { this.syncRange(); this.drawCut(); }
+  },
   async openPicker() {
-    $("done").hidden = true; $("gallery").hidden = true;
+    $("done").hidden = true; $("gallery").hidden = true; this.closeMenus();
     this.choice ??= desk()?.item.ref ?? DEFAULT_REF;
-    this.pickSeed = Date.now() % 1e9;   // the cut lines in the preview are the ones the puzzle will have
+    this.pickSeed = Date.now() % 1e9;   // the cut lines in step 2 are the ones the puzzle will have
     await this.renderPicker();
+    this.step(1);
     $("picker").hidden = false;
-    this.drawCut();
   },
   async renderPicker() {
-    const finished = (await lib.gallery()).length, box = $("pickList");
-    box.replaceChildren();
-    const section = (title, note) => {
-      const h = document.createElement("h3"); h.textContent = title;
-      if (note) { const n = document.createElement("small"); n.textContent = note; h.append(" ", n); }
-      const row = document.createElement("div"); row.className = "tiles";
-      box.append(h, row);
-      return row;
-    };
-    const tile = (row, ref, src, title, locked) => {
+    const finished = (await lib.gallery()).length, box = $("pickList"), chips = $("cats");
+    const packs = await lib.loadPacks(), photos = await lib.photos();
+    const cats = [["all", "All"], ...(photos.length ? [["photos", "Your photos"]] : []), ...packs.map((p) => [p.id, p.title])];
+    if (!cats.some(([id]) => id === this.cat)) this.cat = "all";
+    chips.replaceChildren(...cats.map(([id, title]) => {
       const b = document.createElement("button");
-      b.className = "tile" + (ref === this.choice ? " sel" : ""); b.disabled = locked; b.dataset.ref = ref;
-      const im = document.createElement("img"); im.src = src; im.alt = "";
+      b.textContent = title; b.className = "chip" + (id === this.cat ? " on" : ""); b.dataset.cat = id;
+      b.onclick = () => { this.cat = id; this.renderPicker(); };
+      return b;
+    }));
+    box.replaceChildren();
+    const tile = (ref, src, title, note) => {
+      const b = document.createElement("button");
+      b.className = "tile" + (ref === this.choice ? " sel" : ""); b.disabled = !!note; b.dataset.ref = ref;
+      const im = document.createElement("img"); im.src = src; im.alt = ""; im.loading = "lazy";
       const t = document.createElement("span"); t.textContent = title;
       b.append(im, t);
-      b.onclick = () => { this.choice = ref; for (const o of box.querySelectorAll(".tile")) o.classList.toggle("sel", o === b); this.drawCut(); };
-      row.append(b);
+      if (note) { const n = document.createElement("small"); n.textContent = note; b.append(n); }
+      b.onclick = () => { this.choice = ref; for (const o of box.querySelectorAll(".tile")) o.classList.toggle("sel", o === b); this.step(2); };
+      box.append(b);
     };
-    const mine = section("Your photos", "stay on this device, never uploaded");
-    for (const id of await lib.photos()) {
+    if (this.cat === "all" || this.cat === "photos") for (const id of photos) {
       const blob = await store.get(`photo:${id}`);
-      if (blob) tile(mine, `photo/${id}`, URL.createObjectURL(blob), "Photo", false);
+      if (blob) tile(`photo/${id}`, URL.createObjectURL(blob), "Your photo");
     }
-    for (const pack of await lib.loadPacks()) {
+    for (const pack of packs) {
+      if (this.cat !== "all" && this.cat !== pack.id) continue;
       const left = pack.unlock - finished;
-      const row = section(pack.title, left > 0 ? `finish ${left} more puzzle${left > 1 ? "s" : ""} to unlock` : "");
-      for (const img of pack.images) tile(row, `pack/${pack.id}/${img.id}`, `packs/${img.thumb ?? img.src}`, img.title, left > 0);
+      for (const img of pack.images) tile(`pack/${pack.id}/${img.id}`, `packs/${img.thumb ?? img.src}`, img.title, left > 0 ? `Finish ${left} more to unlock` : "");
     }
+  },
+  // Step 2 "Preview & crop": the whole picture, a crop box (drag inside to move, drag a corner to resize) and inside it
+  // the real cut lines for the chosen count, plus how many pieces and how sharp they will be
+  async drawCut() {
+    const n = clampN($("count").value), c = $("cutCanvas"), item = this.choice && (await lib.find(this.choice));
+    if (!item) return;
+    const img = await thumbFor(item);
+    const iw = img.naturalWidth || img.width || 4, ih = img.naturalHeight || img.height || 3;
+    if (this.cropRef !== this.choice || !this.crop) { this.cropRef = this.choice; this.crop = clampCrop({ x: 0, y: 0, w: 1, h: 1 }, iw, ih, "center"); }
+    const cr = this.crop, pw = cr.w * iw, ph = cr.h * ih, { cols, rows } = gridFor(n, pw, ph);
+    const box = c.parentElement.getBoundingClientRect(), maxW = Math.max(200, box.width), maxH = Math.max(140, Math.min(innerHeight * 0.42, 420));
+    const scale = Math.min(maxW / iw, maxH / ih), cssW = Math.round(iw * scale), cssH = Math.round(ih * scale), k = Math.min(DPR * 1.25, 2.5);
+    c.style.width = `${cssW}px`; c.style.height = `${cssH}px`;
+    c.width = Math.round(cssW * k); c.height = Math.round(cssH * k);
+    this.cutView = { iw, ih, cssW, cssH };
+    const g = c.getContext("2d"), w = c.width, h = c.height, x0 = cr.x * w, y0 = cr.y * h, cw = cr.w * w, ch = cr.h * h;
+    g.drawImage(img, 0, 0, w, h);
+    g.fillStyle = "rgba(46,30,36,.5)";   // outside the crop is dimmed
+    g.fillRect(0, 0, w, y0); g.fillRect(0, y0 + ch, w, h - y0 - ch); g.fillRect(0, y0, x0, ch); g.fillRect(x0 + cw, y0, w - x0 - cw, ch);
+    const puz = cut(cw, ch, cols, rows, this.pickSeed ?? 1), path = new Path2D();
+    for (const p of puz.pieces) trace(path, p.outline, -x0, -y0);
+    g.lineJoin = "round";
+    g.lineWidth = Math.max(1.4, k * 1.5); g.strokeStyle = "rgba(60,30,10,.5)"; g.stroke(path);
+    g.lineWidth = Math.max(0.7, k * 0.75); g.strokeStyle = "rgba(255,250,240,.95)"; g.stroke(path);
+    if (!fullCrop(cr)) {   // crop frame + corner handles
+      g.setLineDash([6 * k, 4 * k]); g.lineWidth = 2 * k; g.strokeStyle = "#fff8ee"; g.strokeRect(x0, y0, cw, ch); g.setLineDash([]);
+    }
+    const hs = 7 * k;
+    for (const [hx, hy] of [[x0, y0], [x0 + cw, y0], [x0, y0 + ch], [x0 + cw, y0 + ch]]) {
+      g.fillStyle = "#ff9db4"; g.strokeStyle = "#7a4a2e"; g.lineWidth = 2 * k;
+      g.beginPath(); g.arc(hx, hy, hs, 0, Math.PI * 2); g.fill(); g.stroke();
+    }
+    // how sharp: picture px per piece at the size the puzzle is cut from
+    const px = (LONG * Math.min(pw / cols, ph / rows)) / Math.max(pw, ph);
+    const quality = px >= 110 ? "excellent" : px >= 70 ? "good" : px >= 45 ? "okay" : "low";
+    $("cutText").innerHTML = "";
+    $("cutText").append("Puzzle will be ", Object.assign(document.createElement("b"), { textContent: `${cols * rows} pieces` }), ` · ${cols} × ${rows} · quality ${quality}`);
+    $("cutNote").textContent = TOUCH && n > PHONE_MAX ? "Very tiny pieces on a phone." : cols * rows >= 500 ? "A big one: take your time." : "Drag the corners to crop the picture.";
+    $("pickTitle").textContent = item.title;
+  },
+  initCrop() {
+    // listens on the wrapper: the corner handles stick out past the picture's edge
+    const c = $("cutCanvas"), wrap = c.parentElement;
+    let g = null, raf = 0;
+    const at = (e) => { const r = c.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height, r]; };
+    wrap.addEventListener("pointerdown", (e) => {
+      if (!this.crop || !this.cutView) return;
+      const [u, v, r] = at(e), cr = this.crop, near = 18 / r.width, nearV = 18 / r.height;
+      const corners = [[cr.x, cr.y], [cr.x + cr.w, cr.y], [cr.x, cr.y + cr.h], [cr.x + cr.w, cr.y + cr.h]];
+      const k = corners.findIndex(([x, y]) => Math.abs(u - x) < near && Math.abs(v - y) < nearV);
+      if (k < 0 && !(u > cr.x && u < cr.x + cr.w && v > cr.y && v < cr.y + cr.h)) return;
+      e.preventDefault(); wrap.setPointerCapture(e.pointerId);
+      g = { k, u, v, c0: { ...cr } };
+    });
+    wrap.addEventListener("pointermove", (e) => {
+      if (!g) return;
+      const [u, v] = at(e), du = u - g.u, dv = v - g.v, o = g.c0, { iw, ih } = this.cutView;
+      let n;
+      if (g.k < 0) n = { ...o, x: Math.min(1 - o.w, Math.max(0, o.x + du)), y: Math.min(1 - o.h, Math.max(0, o.y + dv)) };
+      else {
+        const left = g.k === 0 || g.k === 2, top = g.k < 2;
+        let x0 = o.x, y0 = o.y, x1 = o.x + o.w, y1 = o.y + o.h;
+        if (left) x0 = Math.min(x1 - 0.15, Math.max(0, x0 + du)); else x1 = Math.max(x0 + 0.15, Math.min(1, x1 + du));
+        if (top) y0 = Math.min(y1 - 0.15, Math.max(0, y0 + dv)); else y1 = Math.max(y0 + 0.15, Math.min(1, y1 + dv));
+        n = clampCrop({ x: x0, y: y0, w: x1 - x0, h: y1 - y0 }, iw, ih, g.k);
+      }
+      this.crop = n;
+      cancelAnimationFrame(raf); raf = requestAnimationFrame(() => this.drawCut());
+    });
+    const end = () => { g = null; };
+    wrap.addEventListener("pointerup", end); wrap.addEventListener("pointercancel", end);
   },
 
   // ---- gallery of finished puzzles ----
   async openGallery() {
-    $("picker").hidden = true; $("done").hidden = true;
+    $("picker").hidden = true; $("done").hidden = true; this.closeMenus();
     const list = await lib.gallery(), box = $("galList");
     box.replaceChildren();
-    if (!list.length) { const p = document.createElement("p"); p.textContent = "Finish a puzzle and it gets framed here."; box.append(p); }
+    if (!list.length) { const p = document.createElement("p"); p.textContent = "Finish a puzzle and it shows up here."; box.append(p); }
     for (const e of list) {
       const f = document.createElement("figure"), im = document.createElement("img"), cap = document.createElement("figcaption");
       im.src = e.thumb; im.alt = e.title;
@@ -878,149 +1043,113 @@ const ui = {
     }
     $("gallery").hidden = false;
   },
-  galleryChanged(list) { label("galleryBtn", `Gallery (${list.length})`); },
-  traysChanged(s) { $("traysBtn").hidden = !s.drawer; label("traysBtn", s.traysOpen ? "Hide trays" : "Trays"); $("traysBtn").classList.toggle("on", s.traysOpen); },
-  // joined pieces / all joins, like tanggle's progress counter
+  galleryChanged(list) { $("galleryBtn").title = `Gallery (${list.length})`; $("galCount").textContent = list.length ? String(list.length) : ""; },
+  // pieces in the frame / all pieces, like tanggle's "Total: 2 / 12 (16.67%)"
   progress(s) {
-    const n = s.puz.pieces.length, groups = new Set(s.sprites.map((_, i) => find(s.board, i))).size;
-    $("progress").textContent = `${Math.round((100 * (n - groups)) / Math.max(1, n - 1))}%`;
-    $("progress").title = `${n - groups} of ${n - 1} joins made`;
+    const n = s.puz.pieces.length, placed = s.puz.pieces.filter((p) => s.locked(p.i)).length;
+    $("progress").textContent = `${placed} / ${n} (${Math.round((100 * placed) / n)}%)`;
   },
   newPuzzle(s) {
     $("done").hidden = true;
-    $("count").value = String(COUNTS.includes(s.count) ? s.count : $("count").value);
-    $("infoTitle").textContent = `${s.item.title} · ${s.puz.pieces.length} pieces`;
-    this.progress(s);
-    const c = document.createElement("canvas"), w = 480;
+    $("previewBtn").hidden = !!s.mystery;   // mystery puzzle: no preview at all
+    if (s.mystery) this.setPreview(false);
+    $("count").value = String(s.count);
+    $("previewTitle").textContent = s.item.title;
+    $("puzzleName").textContent = `${s.item.title} · ${s.puz.pieces.length} pieces`;
+    const c = document.createElement("canvas"), w = 640;
     c.width = w; c.height = Math.round(w * s.puz.H / s.puz.W);
     c.getContext("2d").drawImage(s.puz.img, 0, 0, c.width, c.height);
     $("previewImg").src = c.toDataURL("image/jpeg", 0.85);
+    this.progress(s);
     this.tick(s);
   },
-  tick(s) {
-    if (!$("timer").hidden) $("timer").textContent = fmt(s.elapsed());
-  },
+  tick(s) { if (!$("timer").hidden) $("timer").textContent = fmt(s.elapsed()); },
   finished(s, ms) {
     $("doneText").textContent = `${s.item.title} · ${s.puz.pieces.length} pieces · ${fmt(ms)}`;
-    const st = s.stats, li = (v, t) => { const e = document.createElement("li"), b = document.createElement("b"); b.textContent = v; e.append(b, t); return e; };
-    $("doneStats").replaceChildren(li(fmt(ms), "time"), li(String(st.moves), "moves"), li(String(st.best), "best streak"));
-    $("replayBtn").hidden = !s.rec?.ev.length;
+    const st = s.stats, row = (icon, ...parts) => { const li = document.createElement("li"); li.innerHTML = ICONS[icon]; const p = document.createElement("span"); p.append(...parts); li.append(p); return li; };
+    const B = (t) => Object.assign(document.createElement("b"), { textContent: t });
+    $("doneStats").replaceChildren(
+      row("clock", "Finished in ", B(fmtLong(ms)), " with ", B(`${st.moves} moves`), "."),
+      row("piece", B(`${s.puz.pieces.length} pieces`), ` of ${s.item.title}.`),
+      row("star", "Best streak: ", B(`${st.best} joins`), " in a row."));
     $("doneGame").replaceChildren(...(s.item.game ? [gameLink(s.item.game)] : []));
+    $("replayBtn").hidden = !s.rec?.ev.length;
     setTimeout(() => { if ($("warn").hidden) $("done").hidden = false; }, 900);
   },
 };
-// "Play Cake Tower" for pictures from Angel's games (a link only once the game has a public page)
-function gameLink(g) {
-  if (!g.url) { const t = document.createElement("span"); t.className = "game"; t.textContent = `${g.name}: coming soon`; return t; }
-  const a = document.createElement("a"); a.className = "game"; a.href = g.url; a.target = "_blank"; a.rel = "noopener";
-  a.textContent = `Play ${g.name}`;
-  return a;
-}
-// Toolbar: on compact screens the less used buttons move into the ⋯ menu (and the timer into the progress pill),
-// so the bar is always one tidy row; on bigger screens they go back in their place.
-ui.initBar = function () {
-  const compact = matchMedia("(max-width: 760px), (max-height: 500px)"), menu = $("more"), list = $("moreList");
-  const MENU = ["galleryBtn", "fitBtn", "deskBtn", "timerToggle"];
-  const layout = () => {
-    if (compact.matches) { for (const id of MENU) list.append($(id)); $("info").append($("timer")); }
-    else {
-      $("new").after($("galleryBtn")); $("previewBtn").after($("fitBtn")); $("fitBtn").after($("deskBtn"));
-      $("deskBtn").after($("timerToggle")); $("timerToggle").after($("timer"));
-      menu.hidden = true;
-    }
-  };
-  const open = (on) => { menu.hidden = !on; $("moreBtn").setAttribute("aria-expanded", String(on)); $("moreBtn").classList.toggle("on", on);
-    if (!on) return;
-    const b = $("moreBtn").getBoundingClientRect();   // drop down from the ⋯ button, kept on screen
-    menu.style.top = `${document.querySelector(".bar").getBoundingClientRect().bottom + 8}px`;
-    menu.style.right = "auto"; menu.style.left = `${Math.max(8, Math.min(innerWidth - menu.offsetWidth - 8, b.right - menu.offsetWidth))}px`; };
-  $("moreBtn").onclick = () => open(menu.hidden);
-  list.addEventListener("click", () => open(false));
-  addEventListener("pointerdown", (e) => { if (!menu.hidden && !menu.contains(e.target) && !$("moreBtn").contains(e.target)) open(false); }, true);
-  addEventListener("keydown", (e) => { if (e.key === "Escape") open(false); });
-  compact.addEventListener("change", () => { layout(); desk()?.fit(false); });
-  layout();
-};
 ui.replayDone = () => { if ($("warn").hidden && $("picker").hidden) $("done").hidden = false; };
 
-// Preview polaroid: drag to move, corner grip to resize, a tap (no drag) closes it. Position + size are remembered.
+// Preview window: drag it by its title bar, resize from the corner; the × closes it. Position + size are remembered.
 ui.initPreviewBox = function () {
   const box = $("preview");
   let g = null;
   const save = () => pref("previewBox", JSON.stringify({ x: box.offsetLeft, y: box.offsetTop, w: box.offsetWidth }));
   box.addEventListener("pointerdown", (e) => {
-    e.stopPropagation();
-    const r = box.getBoundingClientRect();
-    g = { id: e.pointerId, x: e.clientX, y: e.clientY, l: box.offsetLeft, t: box.offsetTop, w: box.offsetWidth, resize: e.target.id === "previewGrip", moved: false };
+    const resize = e.target.id === "previewGrip";
+    if (!resize && !e.target.closest(".win-head") || e.target.closest("button")) return;
+    e.preventDefault();
+    g = { id: e.pointerId, x: e.clientX, y: e.clientY, l: box.offsetLeft, t: box.offsetTop, w: box.offsetWidth, resize };
     box.setPointerCapture(e.pointerId);
+    box.classList.add("moving");
   });
   box.addEventListener("pointermove", (e) => {
     if (!g || e.pointerId !== g.id) return;
     const dx = e.clientX - g.x, dy = e.clientY - g.y;
-    if (!g.moved && Math.hypot(dx, dy) < 5) return;
-    g.moved = true; box.classList.add("moving");
-    if (g.resize) box.style.width = `${Math.max(120, Math.min(innerWidth * 0.9, g.w + dx))}px`;
-    else { box.style.left = `${Math.max(-g.w * 0.6, Math.min(innerWidth - 40, g.l + dx))}px`; box.style.top = `${Math.max(0, Math.min(innerHeight - 40, g.t + dy))}px`; box.style.right = "auto"; }
+    if (g.resize) box.style.width = `${Math.max(160, Math.min(innerWidth - 16, g.w + dx))}px`;
+    else { box.style.left = `${Math.max(-g.w * 0.6, Math.min(innerWidth - 60, g.l + dx))}px`; box.style.top = `${Math.max(0, Math.min(innerHeight - 40, g.t + dy))}px`; }
   });
-  const end = (e) => {
-    if (!g || e.pointerId !== g.id) return;
-    const moved = g.moved; g = null; box.classList.remove("moving");
-    if (moved) save(); else this.setPreview(false);
-  };
+  const end = (e) => { if (!g || e.pointerId !== g.id) return; g = null; box.classList.remove("moving"); save(); };
   box.addEventListener("pointerup", end);
   box.addEventListener("pointercancel", end);
 };
 ui.placePreview = function () {
-  const box = $("preview");
+  const box = $("preview"), top = document.querySelector(".tools").getBoundingClientRect().bottom + 12;
   let p = null;
   try { p = JSON.parse(pref("previewBox") ?? "null"); } catch {}
-  if (p) {
-    box.style.width = `${Math.max(120, Math.min(innerWidth * 0.9, p.w))}px`;
-    box.style.left = `${Math.max(0, Math.min(innerWidth - 60, p.x))}px`; box.style.top = `${Math.max(0, Math.min(innerHeight - 60, p.y))}px`; box.style.right = "auto";
-  } else { box.style.left = ""; box.style.right = ""; box.style.width = ""; box.style.top = `${document.querySelector(".bar").getBoundingClientRect().bottom + 10}px`; }
+  const w = p ? Math.max(160, Math.min(innerWidth - 16, p.w)) : Math.min(380, innerWidth - 24);
+  box.style.width = `${w}px`;
+  box.style.left = `${p ? Math.max(0, Math.min(innerWidth - 60, p.x)) : Math.round((innerWidth - w) / 2)}px`;
+  box.style.top = `${p ? Math.max(0, Math.min(innerHeight - 60, p.y)) : top}px`;
 };
 
-// Picker: the chosen picture with the real cut lines for the chosen count; slider and dropdown stay in sync
-ui.initCutPreview = function () {
-  const range = $("countRange"), sel = $("count");
-  const fromSel = () => { range.value = String(Math.max(0, COUNTS.indexOf(Number(sel.value)))); this.drawCut(); };
-  range.oninput = () => { sel.value = String(COUNTS[Number(range.value)]); this.drawCut(); };
-  sel.addEventListener("change", fromSel);
-  fromSel();
-};
-ui.drawCut = async function () {
-  const n = Number($("count").value), img = document.querySelector("#pickList .tile.sel img"), c = $("cutCanvas");
-  $("countRange").value = String(Math.max(0, COUNTS.indexOf(n)));
-  if (!img) return;
-  if (!img.complete || !img.naturalWidth) await new Promise((r) => { img.onload = r; img.onerror = r; });
-  const iw = img.naturalWidth || 4, ih = img.naturalHeight || 3, { cols, rows } = gridFor(n, iw, ih);
-  const hCss = c.getBoundingClientRect().height || 132, k = Math.min(DPR * 1.5, 3), h = Math.round(hCss * k), w = Math.round((h * iw) / ih);
-  c.width = w; c.height = h; c.style.aspectRatio = `${w} / ${h}`;
-  const g = c.getContext("2d");
-  g.drawImage(img, 0, 0, w, h);
-  const puz = cut(w, h, cols, rows, this.pickSeed ?? 1), path = new Path2D();
-  for (const p of puz.pieces) trace(path, p.outline);
-  g.lineJoin = "round";
-  g.lineWidth = Math.max(1.2, k * 1.4); g.strokeStyle = "rgba(60,30,10,.55)"; g.stroke(path);
-  g.lineWidth = Math.max(0.6, k * 0.7); g.strokeStyle = "rgba(255,250,240,.95)"; g.stroke(path);
-  $("cutText").textContent = `${cols * rows} pieces · ${cols} × ${rows}`;
-  $("cutNote").textContent = TOUCH && n > PHONE_MAX ? "Very tiny pieces on a phone" : n >= 500 ? "Big puzzle: take your time" : "";
-};
+// crop helpers (0..1 of the picture): full = no crop; the picked part keeps an aspect between 1:2 and 2:1, like the puzzle
+const fullCrop = (c) => !c || (c.x <= 0.001 && c.y <= 0.001 && c.w >= 0.999 && c.h >= 0.999);
+function clampCrop(c, iw, ih, anchor) {
+  let { x, y, w, h } = c;
+  const a = (w * iw) / (h * ih);
+  if (a > 2) { const nw = (2 * h * ih) / iw; if (anchor === 0 || anchor === 2) x += w - nw; else if (anchor === "center") x += (w - nw) / 2; w = nw; }
+  if (a < 0.5) { const nh = (w * iw) / (0.5 * ih); if (anchor === 0 || anchor === 1) y += h - nh; else if (anchor === "center") y += (h - nh) / 2; h = nh; }
+  return { x, y, w, h };
+}
+// small picture for the cut preview: pack thumbnail (or the photo), loaded once
+const thumbs = new Map();
+function thumbFor(item) {
+  if (!thumbs.has(item.ref)) thumbs.set(item.ref, new Promise((ok) => {
+    const im = new Image(); im.onload = () => ok(im); im.onerror = () => ok(im);
+    if (item.blob) im.src = URL.createObjectURL(item.blob);
+    else { const t = document.querySelector(`.tile[data-ref="${item.ref}"] img`); im.src = t?.src ?? item.url; }
+  }));
+  return thumbs.get(item.ref);
+}
 
-// Confetti: pastel paper bits (Pieceful palette) falling from the top, about three seconds
+// Confetti: two paper poppers from the bottom corners, Pieceful pastels with a brown pencil edge (~3.5 s)
 function confetti() {
   const c = $("confetti"), g = c.getContext("2d"), W = (c.width = innerWidth * DPR), H = (c.height = innerHeight * DPR);
   const cols = ["#ff9db4", "#ffc9a8", "#cdb8f0", "#a8e0c4", "#ffe08a", "#fff8ee"], r = Math.random;
-  const bits = Array.from({ length: 140 }, () => ({ x: r() * W, y: -r() * H * 0.6, vx: (r() - 0.5) * 2 * DPR, vy: (2 + r() * 3) * DPR, a: r() * 6.3, va: (r() - 0.5) * 0.3,
-    w: (6 + r() * 7) * DPR, h: (4 + r() * 5) * DPR, c: cols[(r() * cols.length) | 0] }));
+  const bits = Array.from({ length: 160 }, (_, k) => {
+    const left = k % 2 === 0, a = (left ? -1 : 1) * (0.25 + r() * 0.5), sp = (12 + r() * 10) * DPR * Math.min(1.4, Math.max(0.7, H / (900 * DPR)));
+    return { x: left ? 0 : W, y: H, vx: (left ? 1 : -1) * Math.cos(Math.abs(a) * 1.4) * sp * 0.55, vy: -sp, a: r() * 6.3, va: (r() - 0.5) * 0.35,
+      w: (6 + r() * 7) * DPR, h: (4 + r() * 5) * DPR, c: cols[(r() * cols.length) | 0] };
+  });
   c.hidden = false;
   const t0 = performance.now();
   const frame = (now) => {
     const t = now - t0;
     g.clearRect(0, 0, W, H);
-    g.globalAlpha = t > 2600 ? Math.max(0, 1 - (t - 2600) / 900) : 1;
+    g.globalAlpha = t > 2700 ? Math.max(0, 1 - (t - 2700) / 800) : 1;
     for (const b of bits) {
-      b.x += b.vx + Math.sin(t / 300 + b.a) * 0.6 * DPR; b.y += b.vy; b.a += b.va;
+      b.vy += 0.32 * DPR; b.vx *= 0.985; b.vy *= 0.985;
+      b.x += b.vx + Math.sin(t / 260 + b.a) * 0.5 * DPR; b.y += b.vy; b.a += b.va;
       g.save(); g.translate(b.x, b.y); g.rotate(b.a); g.scale(1, Math.cos(b.a * 1.7));
       g.fillStyle = b.c; g.fillRect(-b.w / 2, -b.h / 2, b.w, b.h);
       g.lineWidth = DPR; g.strokeStyle = "rgba(122,74,46,.55)"; g.strokeRect(-b.w / 2, -b.h / 2, b.w, b.h);
@@ -1030,8 +1159,21 @@ function confetti() {
   };
   requestAnimationFrame(frame);
 }
-const label = (id, text) => { const b = $(id); b.querySelector(".lbl").textContent = text; b.title = text; b.setAttribute("aria-label", text); };
+
+const ICONS = {
+  clock: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.5 2M9.5 3h5"/></svg>',
+  piece: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9h3.2a2 2 0 1 1 3.6 0H15v3.2a2 2 0 1 1 0 3.6V19H5z"/></svg>',
+  star: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l2.4 5 5.4.6-4 3.7 1.1 5.3L12 16l-4.9 2.6 1.1-5.3-4-3.7 5.4-.6z"/></svg>',
+};
+// "Play Cake Tower" for pictures from Angel's games (a link only once the game has a public page)
+function gameLink(g) {
+  if (!g.url) { const t = document.createElement("span"); t.className = "game"; t.textContent = `${g.name}: coming soon`; return t; }
+  const a = document.createElement("a"); a.className = "game"; a.href = g.url; a.target = "_blank"; a.rel = "noopener";
+  a.textContent = `Play ${g.name}`;
+  return a;
+}
 const fmt = (ms) => { const t = Math.floor(ms / 1000); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`; };
+const fmtLong = (ms) => { const t = Math.max(1, Math.round(ms / 1000)), m = Math.floor(t / 60), s = t % 60; return m ? `${m} min ${s} s` : `${s} s`; };
 let game;
 const desk = () => game?.scene.getScene("desk");
 
@@ -1046,23 +1188,23 @@ const wantsOther = (params.has("n") && (Number(params.get("n")) !== saved?.count
 let resume = saved?.v === 1 && saved.image !== "test" && !saved.finished && !params.has("new") && !wantsOther ? saved : null;
 let item = await lib.find(resume?.image ?? params.get("img") ?? DEFAULT_REF);
 if (!item) { resume = null; item = await lib.find(DEFAULT_REF); }   // e.g. a photo that was dropped
-const picture = await lib.picture(item, resume?.L ?? LONG);
+const picture = await lib.picture(item, resume?.L ?? LONG, resume?.crop);
 if (location.search) history.replaceState(null, "", location.pathname + (params.has("mute") ? "?mute" : ""));   // URL options apply once (a reload resumes); ?mute stays
 ui.galleryChanged(await lib.gallery());
 if (resume) $("titleGo").textContent = "Continue";
 game = new Phaser.Game({
   type: Phaser.WEBGL,
   parent: "game",
-  backgroundColor: "#b98e64",
+  backgroundColor: ui.desk().color,
   banner: false,
   scale: { mode: Phaser.Scale.NONE, width: innerWidth * DPR, height: innerHeight * DPR, zoom: 1 / DPR },
 });
 game.scene.add("desk", Desk, true, { save: resume, item, picture });
 addEventListener("resize", () => game.scale.resize(innerWidth * DPR, innerHeight * DPR));
 
-// Debug/test hooks for tools/solve.mjs and tools/m2check.mjs.
+// Debug/test hooks for the tools/ checks.
 window.pd = {
-  game, DPR, store, lib, audio, renderPreview,
+  game, DPR, store, lib, audio, renderPreview, ui,
   get scene() { return desk(); },
   // CSS px on the page for piece i's cell centre, and for where it belongs next to piece j
   at(i) { const s = this.scene, b = s.board, p = s.toScreen(b.x[i] + s.puz.cw / 2, b.y[i] + s.puz.ch / 2); return [p.x / DPR, p.y / DPR]; },
@@ -1071,12 +1213,14 @@ window.pd = {
     const p = s.toScreen(b.x[j] + ((i % c) - (j % c)) * b.cw + s.puz.cw / 2, b.y[j] + (((i / c) | 0) - ((j / c) | 0)) * b.ch + s.puz.ch / 2);
     return [p.x / DPR, p.y / DPR];
   },
+  // where piece i belongs in the frame
+  home(i) { const s = this.scene, b = s.board, p = s.toScreen((i % b.cols) * b.cw + s.puz.cw / 2, ((i / b.cols) | 0) * b.ch + s.puz.ch / 2); return [p.x / DPR, p.y / DPR]; },
   // CSS px a finger drag lifts the piece above the fingertip (tools aim this much lower so pieces land on target)
   touchLift() { const s = this.scene; return Math.min(s.puz.ch * 0.6 * s.cameras.main.zoom, 44 * DPR) / DPR; },
-  tray(k) { const s = this.scene, t = s.trays[k], p = s.toScreen((t.x0 + t.x1) / 2, (t.y0 + t.y1) / 2); return [p.x / DPR, p.y / DPR]; },
   state() {
-    const s = this.scene;
-    return { n: s.puz.pieces.length, cols: s.puz.cols, rows: s.puz.rows, groups: new Set(s.sprites.map((_, i) => find(s.board, i))).size,
-      done: !!s.finished, zoom: s.cameras.main.zoom, fps: game.loop.actualFps, trays: s.trays.map((t) => t.list.length), resumed: !!s.saved };
+    const s = this.scene, n = s.puz.pieces.length;
+    return { n, cols: s.puz.cols, rows: s.puz.rows, groups: new Set(s.sprites.map((_, i) => find(s.board, i))).size,
+      done: !!s.finished, zoom: s.cameras.main.zoom, fps: game.loop.actualFps, locked: s.puz.pieces.filter((p) => s.locked(p.i)).length,
+      resumed: !!s.saved, title: s.item.title };
   },
 };

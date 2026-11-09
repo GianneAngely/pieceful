@@ -15,10 +15,11 @@ try {
   const { n, cols } = await t.ev("pd.state()");
   // cut preview + slider in the picker
   await t.tap("#new"); await sleep(600);
-  await t.ev("document.getElementById('countRange').value = '3', document.getElementById('countRange').dispatchEvent(new Event('input')), 1");
+  await t.tap('.tile[data-ref="pack/cafe/storefront"]'); await sleep(400);
+  await t.ev("document.getElementById('countRange').value = '500', document.getElementById('countRange').dispatchEvent(new Event('input')), 1");
   await sleep(300);
-  check("slider sets the piece count", (await t.ev("document.getElementById('count').value")) === "100");
-  check("cut preview shows the grid", /^\d+ pieces · \d+ × \d+$/.test(await t.ev("document.getElementById('cutText').textContent")), await t.ev("document.getElementById('cutText').textContent"));
+  check("slider sets the piece count", Math.abs(Number(await t.ev("document.getElementById('count').value")) - 110) <= 1, await t.ev("document.getElementById('count').value"));
+  check("cut preview shows the grid", /^Puzzle will be \d+ pieces · \d+ × \d+ · quality \w+$/.test(await t.ev("document.getElementById('cutText').textContent")), await t.ev("document.getElementById('cutText').textContent"));
   check("cut lines drawn", await t.ev("(() => { const c = document.getElementById('cutCanvas'); return c.width > 50 && c.height > 50; })()"));
   await shot("1-picker-cut");
   await t.ev("document.getElementById('pickClose').click(), 1");
@@ -33,15 +34,15 @@ try {
   // H forces / clears the glow
   await t.ev("document.getElementById('highlightOn').click(), 1"); await sleep(200);
   check("glow setting off clears it", (await t.ev("pd.scene.glows.size")) === 0);
-  await press("h");
-  check("H shows the glow anyway", (await t.ev("pd.scene.glows.size")) === 2);
-  await press("h");
+  await press("r");
+  check("R shows the glow anyway", (await t.ev("pd.scene.glows.size")) === 2);
+  await press("r");
   await t.ev("document.getElementById('highlightOn').click(), 1");
   // preview: drag moves it, corner resizes, tap closes
   await t.tap("#previewBtn"); await sleep(300);
   const lift = mobile ? await t.ev("pd.touchLift()") : 0;   // cdp's touch drag aims lower by this for pieces
   const r0 = await t.ev("(() => { const r = document.getElementById('preview').getBoundingClientRect(); return [r.x, r.y, r.width]; })()");
-  await t.drag([r0[0] + r0[2] / 2, r0[1] + 40], [r0[0] + r0[2] / 2 - 60, r0[1] + 120]);
+  await t.drag([r0[0] + 30, r0[1] + 16], [r0[0] + 30 - 60, r0[1] + 16 + 80]);   // by the title bar
   await sleep(200);
   const r1 = await t.ev("(() => { const r = document.getElementById('preview').getBoundingClientRect(); return [r.x, r.y, r.width]; })()");
   check("preview drags", Math.abs(r1[0] - r0[0] + 60) < 4 && Math.abs(r1[1] - r0[1] - 80 - lift) < 4 && !(await t.ev("document.getElementById('preview').hidden")), JSON.stringify([r0, r1]));
@@ -49,10 +50,10 @@ try {
   await t.drag(gp, [gp[0] + 50, gp[1] + 20]);
   await sleep(200);
   const w2 = await t.ev("document.getElementById('preview').getBoundingClientRect().width");
-  check("preview resizes from the corner", Math.abs(w2 - r1[2] - 50) < 4 + lift, `${r1[2]} -> ${w2}`);
+  check("preview resizes from the corner", Math.abs(w2 - Math.min(r1[2] + 50, (await t.ev('innerWidth')) - 16)) < 4 + lift, `${r1[2]} -> ${w2}`);
   await shot("3-preview-moved");
-  await t.tap("#preview"); await sleep(200);
-  check("tap closes the preview", await t.ev("document.getElementById('preview').hidden"));
+  await t.tap("#previewClose"); await sleep(200);
+  check("× closes the preview", await t.ev("document.getElementById('preview').hidden"));
   // toggle mode: tap a piece, tap where it goes
   await t.ev("document.getElementById('toggleMode').click(), 1");
   const i = n - 2, goal = await t.ev(`pd.goal(${i}, ${i % cols ? i - 1 : i - cols})`), at = await t.ev(`pd.at(${i})`);
@@ -76,7 +77,7 @@ try {
   await sleep(600);
   await shot("5-finish");
   const stats = await t.ev("[...document.querySelectorAll('#doneStats li')].map((l) => l.textContent)");
-  check("finish stats: time, moves, best streak", stats.length === 3 && /moves/.test(stats[1]), JSON.stringify(stats));
+  check("finish stats: time, moves, best streak", stats.length === 3 && /moves/.test(stats[0]) && /streak/.test(stats[2]), JSON.stringify(stats));
   check("time-lapse button", await t.ev("!document.getElementById('replayBtn').hidden"));
   await t.ev("window.pdEvents = []; document.getElementById('replayBtn').click(), 1");
   await sleep(2500);
@@ -84,7 +85,7 @@ try {
   await shot("6-timelapse");
   for (let k = 0; k < 80 && (await t.ev("pd.scene.replaying")); k++) await sleep(250);
   await sleep(1500);
-  check("time-lapse ends on the finished picture", await t.ev("!pd.scene.replaying && pd.state().groups === 1 && pd.scene.ghost.alpha === 1 && !document.getElementById('done').hidden"));
+  check("time-lapse ends on the finished picture", await t.ev("!pd.scene.replaying && pd.state().groups === 1 && pd.scene.ghost.alpha > 0.8 && !document.getElementById('done').hidden"));
   await shot("7-after-timelapse");
   // reduced motion setting
   await t.ev("document.getElementById('reducedOn').click(), 1");

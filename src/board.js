@@ -38,19 +38,23 @@ function neighbours(b, i) {
 }
 
 // After dropping the group of piece i: join every neighbour within `tol` world px of where it
-// belongs. The dropped group moves onto the piece it joins. Returns pieces newly joined (0 = no snap).
-export function snap(b, i, tol) {
+// belongs. The dropped group moves onto the piece it joins, unless it holds a `fixed` piece (one locked in the frame):
+// then the other group moves instead, so fixed pieces never shift. Returns pieces newly joined (0 = no snap).
+// `skip(k)`: piece k can't join anything (e.g. still turned the wrong way in hard mode).
+export function snap(b, i, tol, fixed = () => false, skip = () => false) {
   let joined = 0;
   for (let again = true; again;) {
     again = false;
     for (const p of group(b, i)) {
       for (const q of neighbours(b, p)) {
-        if (find(b, q) === find(b, p)) continue;
+        if (find(b, q) === find(b, p) || skip(q) || skip(p)) continue;
         const dx = b.x[q] - ((q % b.cols) - (p % b.cols)) * b.cw - b.x[p];
         const dy = b.y[q] - (((q / b.cols) | 0) - ((p / b.cols) | 0)) * b.ch - b.y[p];
         if (Math.hypot(dx, dy) > tol) continue;
         joined += group(b, q).length;
-        moveGroup(b, p, dx, dy);
+        const pf = group(b, p).some(fixed), qf = group(b, q).some(fixed);
+        if (!pf) moveGroup(b, p, dx, dy);
+        else if (!qf) moveGroup(b, q, -dx, -dy);
         union(b, p, q);
         again = true;
         break;

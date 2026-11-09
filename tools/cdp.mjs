@@ -48,7 +48,7 @@ export async function launch({ width, height, mobile = false, root }) {
     },
     url: (path) => `http://localhost:${httpPort}/${path}${/^\?|index\.html\?|^$/.test(path) ? (path.includes("?") ? "&" : "?") + "mute" : ""}`,
     async open(path) { await send("Page.navigate", { url: t.url(path) }); await sleep(300); await t.ready(); },
-    async ready() { for (let i = 0; i < 100 && !(await ev("!!window.pd?.scene?.board && !!document.getElementById('info').textContent")); i++) await sleep(100); await sleep(400); },
+    async ready() { for (let i = 0; i < 100 && !(await ev("!!window.pd?.scene?.board && !!pd.scene?.item")); i++) await sleep(100); await sleep(400); },
     async shot(file) { writeFileSync(file, Buffer.from((await send("Page.captureScreenshot", { format: "png" })).result.data, "base64")); },
     async drag([x0, y0], [x1, y1]) {
       if (mobile) {
