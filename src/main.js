@@ -77,29 +77,36 @@ function ringSlots(puz, n, aspect) {
     const score = Math.abs(Math.log(w / h / aspect)) + ((cap - n) / Math.max(n, 8)) * (aspect < 1 ? 0.3 : 0.8);   // tall phones: fill the height, rows a bit looser
     if (!best || score < best.score) best = { ka, kb, w, perRow, perCol, cap, score };
   }
-  const { ka, kb, w, perRow, perCol, cap } = best;
-  // lines: [x0, y0, dx, dy, length, capacity] for each row/column, inner ones first
-  const lines = [], x0 = -g - kb * sx + pad * 0.25;
-  for (let r = 0; r < ka; r++) {
-    lines.push({ x: x0, y: -g - (r + 1) * sy + pad * 0.75, h: true, len: w - pad * 0.5, cap: perRow });
-    lines.push({ x: x0, y: H + g + r * sy + pad * 0.75, h: true, len: w - pad * 0.5, cap: perRow });
-  }
-  for (let c = 0; c < kb; c++) {
-    lines.push({ x: -g - (c + 1) * sx + pad * 0.75, y: 0, h: false, len: H, cap: perCol });
-    lines.push({ x: W + g + c * sx + pad * 0.75, y: 0, h: false, len: H, cap: perCol });
-  }
-  // share of pieces per line (largest remainder), then evenly spaced along it
-  const share = lines.map((l) => (l.cap * n) / cap), cnt = share.map(Math.floor);
-  let left = n - cnt.reduce((a, b) => a + b, 0);
-  share.map((v, k) => [v - cnt[k], k]).sort((a, b) => b[0] - a[0]).slice(0, left).forEach(([, k]) => cnt[k]++);
-  const out = [];
-  lines.forEach((l, k) => {
-    const m = cnt[k], size = l.h ? cw : ch;
-    for (let q = 0; q < m; q++) {
-      const t = ((q + 0.5) * l.len) / m - size / 2;
-      out.push(l.h ? [l.x + t, l.y] : [l.x, l.y + t]);
-    }
+  const { kb, w, perRow, perCol } = best;
+  const out = [], x0 = -g - kb * sx + pad * 0.25, rowLen = w - pad * 0.5;
+  // 1) columns left and right of the frame, filled first, pieces spaced evenly along the frame's height
+  const sideCap = 2 * kb * perCol, side = Math.min(n, sideCap), cols = [];
+  for (let c = 0; c < kb; c++) cols.push(-g - (c + 1) * sx + pad * 0.75, W + g + c * sx + pad * 0.75);
+  cols.forEach((x, k) => {
+    const m = Math.floor(side / cols.length) + (k < side % cols.length ? 1 : 0);
+    for (let q = 0; q < m; q++) out.push([x, ((q + 0.5) * H) / m - ch / 2]);
   });
+  // 2) full rows above and below (inner first, top and bottom in turn); a partial rest is split over the two
+  //    outermost rows and centred, so the frame stays in the middle
+  let rest = n - side;
+  const rows = [];
+  let full = Math.floor(rest / perRow);
+  if (full % 2 === 1) full--;   // an odd full row would sit on top only: it is split over top and bottom instead
+  let k = 0;
+  for (; k < full; k++) rows.push([k, perRow]);
+  rest -= full * perRow;
+  if (rest > 0) {
+    if (k % 2 === 0) { const a = Math.ceil(rest / 2); rows.push([k, a]); if (rest - a) rows.push([k + 1, rest - a]); }
+    else rows.push([k, rest]);   // the bottom row of the pair that is still missing
+  }
+  // on a tall screen the rows spread out a little (same gap everywhere, at most 1.7x) so the table fills the height
+  const depth = Math.max(1, ...rows.map(([r]) => Math.floor(r / 2) + 1)), want = w / aspect;
+  const ry = Math.min(sy * 1.7, Math.max(sy, (want - H - 2 * g) / (2 * depth)));
+  const rowY = (r) => (r % 2 === 0 ? -g - (Math.floor(r / 2) + 1) * ry + pad * 0.75 : H + g + Math.floor(r / 2) * ry + pad * 0.75 + (ry - sy));
+  for (const [r, m] of rows) {
+    const len = m === perRow ? rowLen : m * sx, xs = x0 + (rowLen - len) / 2, y = rowY(r);
+    for (let q = 0; q < m; q++) out.push([xs + ((q + 0.5) * len) / m - cw / 2, y]);
+  }
   return out;
 }
 // slots in the zones the player picked (3 x 3 around and over the frame: 0 = NW ... 4 = centre ... 8 = SE)
