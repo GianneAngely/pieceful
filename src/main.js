@@ -240,13 +240,25 @@ class Desk extends Phaser.Scene {
   }
 
   // ---- camera ----
-  // the toolbar floats over the top of the canvas: fit the view below it
-  // (on phones the progress sits under it, so that counts too)
-  hudH() {
-    const t = document.querySelector(".tools")?.getBoundingClientRect().bottom ?? 0, h = document.querySelector(".hud")?.getBoundingClientRect() ?? { bottom: 0, left: 1e9 };
-    return (Math.max(t, h.left < innerWidth * 0.55 || innerWidth <= 700 ? h.bottom : 0) + 22) * DPR;
+  // UI that floats over the table (toolbar, docks, progress) marks the screen edge it sits on with data-edge;
+  // the view is fitted inside what is left (device px)
+  insets() {
+    const o = { top: 0, bottom: 0, left: 0, right: 0 };
+    for (const e of document.querySelectorAll("[data-edge]")) {
+      if (!e.offsetParent && getComputedStyle(e).position !== "fixed") continue;
+      const r = e.getBoundingClientRect();
+      if (!r.width || !r.height || getComputedStyle(e).display === "none") continue;
+      const k = e.dataset.edge === "hud" ? (innerWidth <= 700 ? "top" : null) : e.dataset.edge;
+      if (k === "top") o.top = Math.max(o.top, r.bottom);
+      if (k === "bottom") o.bottom = Math.max(o.bottom, innerHeight - r.top);
+      if (k === "left") o.left = Math.max(o.left, r.right);
+      if (k === "right") o.right = Math.max(o.right, innerWidth - r.left);
+    }
+    for (const k in o) o[k] = (o[k] + (o[k] ? 18 : 10)) * DPR;
+    return o;
   }
-  aspect() { const cam = this.cameras.main; return cam.width / Math.max(1, cam.height - this.hudH()); }
+  hudH() { return this.insets().top; }
+  aspect() { const cam = this.cameras.main, n = this.insets(); return Math.max(1, cam.width - n.left - n.right) / Math.max(1, cam.height - n.top - n.bottom); }
   // everything on the table: the frame and every piece
   tableRect() {
     const { W, H, cw, ch, pad } = this.puz, b = this.board;
@@ -254,17 +266,16 @@ class Desk extends Phaser.Scene {
     for (let i = 0; i < b.x.length; i++) { x0 = Math.min(x0, b.x[i]); y0 = Math.min(y0, b.y[i]); x1 = Math.max(x1, b.x[i] + cw); y1 = Math.max(y1, b.y[i] + ch); }
     return { x0: x0 - pad * 1.2, y0: y0 - pad * 1.2, x1: x1 + pad * 1.2, y1: y1 + pad * 1.2 };
   }
-  fitZoom(rect = this.tableRect()) {
-    const cam = this.cameras.main;
-    return Math.min(cam.width / (rect.x1 - rect.x0), (cam.height - this.hudH()) / (rect.y1 - rect.y0));
+  fitZoom(rect = this.tableRect(), below = 0) {
+    const cam = this.cameras.main, n = this.insets();
+    return Math.min((cam.width - n.left - n.right) / (rect.x1 - rect.x0), (cam.height - n.top - Math.max(n.bottom, below * DPR)) / (rect.y1 - rect.y0));
   }
   zoomRange() { const f = this.fitZoom(); return [f * 0.5, Math.max(f * 2.5, (260 * DPR) / this.puz.cw)]; }
   // `below`: screen px kept free at the bottom (the finish card), so the picture sits above it
   fit(animate, rect = this.tableRect(), below = 0) {
-    const cam = this.cameras.main, hb = this.hudH() + below * DPR;
-    const z = Math.min(cam.width / (rect.x1 - rect.x0), (cam.height - hb) / (rect.y1 - rect.y0));
+    const cam = this.cameras.main, n = this.insets(), bot = Math.max(n.bottom, below * DPR), z = this.fitZoom(rect, below);
     this.stopGlide();
-    const cx = (rect.x0 + rect.x1) / 2, cy = (rect.y0 + rect.y1) / 2 - (this.hudH() - below * DPR) / (2 * z);
+    const cx = (rect.x0 + rect.x1) / 2 - (n.left - n.right) / (2 * z), cy = (rect.y0 + rect.y1) / 2 - (n.top - bot) / (2 * z);
     if (!animate || REDUCED) { cam.setZoom(z); cam.centerOn(cx, cy); this.syncAll(); return; }
     this.tweens.add({ targets: cam, zoom: z, scrollX: cx - cam.width / 2, scrollY: cy - cam.height / 2, duration: 700, ease: "Sine.easeInOut" });
   }
@@ -734,6 +745,7 @@ const ui = {
       el.oninput = () => { audio.unlock(); audio.setVolume(kind, Number(el.value) / 100); show(); };
       show();
     }
+    initLayout();
     this.initPreviewBox();
     this.initPicker();
     this.initMenus();
@@ -808,10 +820,10 @@ const ui = {
 
   // ---- toolbar menus: Organize, table colour; collapse; fullscreen ----
   initMenus() {
-    const menus = { organizeBtn: "organize", deskBtn: "deskPop" };
+    const menus = { organizeBtn: "organize", deskBtn: "deskPop", ...($("moreBtn") ? { moreBtn: "moreSheet" } : {}) };
     for (const [btn, id] of Object.entries(menus)) $(btn).onclick = () => { const open = $(id).hidden; this.closeMenus(); if (open) this.openMenu(btn, id); };
     addEventListener("pointerdown", (e) => {
-      if (e.target.closest?.(".menu, .tools")) return;
+      if (e.target.closest?.(".menu, .tools, .dock")) return;
       this.closeMenus();
     }, true);
     for (const b of document.querySelectorAll("#organize button")) b.addEventListener("click", () => this.closeMenus());
@@ -839,13 +851,17 @@ const ui = {
     $("fullBtn").onclick = () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen?.().catch(() => {}); };
   },
   openMenu(btn, id) {
-    const m = $(id), b = $(btn).getBoundingClientRect(), bar = document.querySelector(".tools").getBoundingClientRect();
+    const m = $(id), b = $(btn).getBoundingClientRect();
     m.hidden = false; $(btn).classList.add("on");
-    m.style.top = `${bar.bottom + 8}px`;
-    m.style.left = `${Math.max(8, Math.min(innerWidth - m.offsetWidth - 8, b.left + b.width / 2 - m.offsetWidth / 2))}px`;
+    const W = m.offsetWidth, H = m.offsetHeight, clampX = (x) => Math.max(8, Math.min(innerWidth - W - 8, x)), clampY = (y) => Math.max(8, Math.min(innerHeight - H - 8, y));
+    // next to the button, on the side with room: right of a left rail, left of a right rail, above a bottom dock, else below
+    if (b.top > innerHeight * 0.6) { m.style.left = `${clampX(b.left + b.width / 2 - W / 2)}px`; m.style.top = `${Math.max(8, b.top - H - 10)}px`; }
+    else if (b.right < innerWidth * 0.25 && b.top > 60) { m.style.left = `${b.right + 10}px`; m.style.top = `${clampY(b.top + b.height / 2 - H / 2)}px`; }
+    else if (b.left > innerWidth * 0.75 && b.top > 60) { m.style.left = `${b.left - W - 10}px`; m.style.top = `${clampY(b.top + b.height / 2 - H / 2)}px`; }
+    else { m.style.left = `${clampX(b.left + b.width / 2 - W / 2)}px`; m.style.top = `${b.bottom + 10}px`; }
     if (id === "deskPop") this.showSettings();
   },
-  closeMenus() { for (const [btn, id] of [["organizeBtn", "organize"], ["deskBtn", "deskPop"]]) { $(id).hidden = true; $(btn).classList.remove("on"); } },
+  closeMenus() { for (const [btn, id] of [["organizeBtn", "organize"], ["deskBtn", "deskPop"], ["moreBtn", "moreSheet"]]) { if (!$(btn)) continue; $(id).hidden = true; $(btn).classList.remove("on"); } },
   openZones() {
     this.zones.clear();
     for (const b of document.querySelectorAll("#zoneGrid button")) b.classList.remove("on");
@@ -1074,6 +1090,9 @@ const ui = {
   progress(s) {
     const n = s.puz.pieces.length, placed = s.puz.pieces.filter((p) => s.locked(p.i)).length;
     $("progress").textContent = `${placed} / ${n} (${Math.round((100 * placed) / n)}%)`;
+    document.documentElement.style.setProperty("--p", String(placed / n));
+    for (const e of document.querySelectorAll(".prog-n")) e.textContent = `${placed} / ${n}`;
+    for (const e of document.querySelectorAll(".prog-name")) e.textContent = s.item.title;
   },
   newPuzzle(s) {
     $("done").hidden = true;
@@ -1111,6 +1130,67 @@ ui.cardSpace = () => {
   c.hidden = was; c.style.visibility = "";
   return h + 24;
 };
+// ---- layout options A/B/C (?layout=a|b|c, kept): same tools, Pieceful's own placement ----
+// A "Café rail": a rail on the left, progress as a latte cup that fills; phone: bottom tab bar with the cup raised in the middle
+// B "Recipe card": progress as the picture card filling with colour (bottom left, tap = preview); tools in a corner tray
+// C "Shop sign": a hanging café sign with the name and a row of piece pips; tools on a menu board at the right;
+//   phone: a thumb stack at the bottom right
+const SHORT = { new: "New", galleryBtn: "Gallery", organizeBtn: "Sort", previewBtn: "Peek", deskBtn: "Table", settingsBtn: "Settings", fullBtn: "Full screen",
+  quickTidy: "Tidy", quickEdges: "Edges", moreBtn: "More" };
+const PHONE = matchMedia("(max-width: 700px)").matches;
+function initLayout() {
+  const name = (params.get("layout") ?? pref("layout") ?? "").toLowerCase();
+  if (!["a", "b", "c"].includes(name)) return;
+  pref("layout", name);
+  document.body.classList.add(`lay-${name}`, PHONE ? "lay-phone" : "lay-desk");
+  const mk = (tag, cls, html = "") => Object.assign(document.createElement(tag), { className: cls, innerHTML: html });
+  const quick = (id, from, icon) => { const b = mk("button", "", icon); b.id = id; b.title = $(from).textContent.trim(); b.onclick = () => $(from).click(); return b; };
+  const ic = (sel) => document.querySelector(sel).innerHTML;
+  const btn = (id) => {
+    const b = $(id) ?? (id === "quickTidy" ? quick(id, "orgOutside", ic("#orgOutside svg").replace(/^/, "<svg viewBox='0 0 24 24' aria-hidden='true'>") + "</svg>")
+      : id === "quickEdges" ? quick(id, "orgEdges", "<svg viewBox='0 0 24 24' aria-hidden='true'>" + ic("#orgEdges svg") + "</svg>")
+      : Object.assign(mk("button", "", "<svg viewBox='0 0 24 24' aria-hidden='true'><circle cx='5.5' cy='12' r='1.4'/><circle cx='12' cy='12' r='1.4'/><circle cx='18.5' cy='12' r='1.4'/></svg>"), { id }));
+    if (!b.querySelector(".lbl")) b.append(mk("span", "lbl", SHORT[id]));
+    b.setAttribute("aria-label", SHORT[id]);
+    return b;
+  };
+  const group = (title, ids) => { const g = mk("div", "grp"); if (title) g.append(mk("b", "gt", title)); for (const id of ids) g.append(btn(id)); return g; };
+  const dock = (cls, edge, ...kids) => { const d = mk("div", `dock ${cls}`); d.dataset.edge = edge; d.append(...kids); document.body.append(d); return d; };
+  const more = (ids) => { const m = mk("div", "menu more"); m.id = "moreSheet"; m.hidden = true; m.append(mk("h4", "", "More")); for (const id of ids) { const b = btn(id); b.classList.add("item"); m.append(b); } document.body.append(m); m.addEventListener("click", () => ui.closeMenus()); };
+  const cup = () => mk("div", "cup", `<svg viewBox="0 0 64 64" aria-hidden="true"><defs><clipPath id="cupIn"><path d="M12 18h34l-3 31a6 6 0 0 1-6 5H21a6 6 0 0 1-6-5z"/></clipPath></defs>
+    <path d="M23 6c-2 3 2 4 0 8M31 4c-2 3 2 4 0 8M39 6c-2 3 2 4 0 8" class="steam"/>
+    <g clip-path="url(#cupIn)"><rect x="8" y="14" width="44" height="44" fill="#fffaf2"/><rect class="latte" x="8" y="14" width="44" height="44" fill="#d8a77c"/><rect class="foam" x="8" y="14" width="44" height="5" fill="#fff1dc"/></g>
+    <path d="M12 18h34l-3 31a6 6 0 0 1-6 5H21a6 6 0 0 1-6-5z" class="outline"/><path d="M46 24h3a6 6 0 0 1 0 12h-4.2" class="outline"/></svg><span class="prog-n"></span>`);
+  if (name === "a") {
+    const c = cup();
+    if (PHONE) {
+      dock("a-bar", "bottom", btn("quickTidy"), btn("quickEdges"), c, btn("previewBtn"), btn("moreBtn"));
+      more(["new", "organizeBtn", "deskBtn", "galleryBtn", "settingsBtn", "fullBtn"]);
+    } else dock("a-rail", "left", c, mk("span", "prog-name"), group("Sort", ["quickTidy", "quickEdges", "organizeBtn"]), group("View", ["previewBtn", "deskBtn", "fullBtn"]),
+      group("Puzzle", ["new", "galleryBtn", "settingsBtn"]));
+  }
+  if (name === "b") {
+    const card = mk("button", "pcard", `<span class="pic"><img class="grey" alt=""><img class="col" alt=""></span><span class="cap"><span class="prog-name"></span><b class="prog-n"></b></span>`);
+    card.id = "progCard"; card.title = "Your picture fills with colour as you go. Tap to peek.";
+    card.onclick = () => $("previewBtn").click();
+    dock("b-card", PHONE ? "bottom" : "left", card);
+    if (PHONE) { dock("b-tray", "bottom", btn("quickTidy"), btn("quickEdges"), btn("organizeBtn"), btn("moreBtn")); more(["previewBtn", "deskBtn", "new", "galleryBtn", "settingsBtn", "fullBtn"]); }
+    else dock("b-tray", "bottom", group("", ["quickTidy", "quickEdges", "organizeBtn"]), group("", ["previewBtn", "deskBtn", "fullBtn"]), group("", ["new", "galleryBtn", "settingsBtn"]));
+  }
+  if (name === "c") {
+    const sign = mk("div", "sign", `<span class="rope"></span><span class="board"><span class="prog-name"></span><span class="pips">${'<i></i>'.repeat(10)}</span><span class="prog-n"></span></span>`);
+    dock("c-sign", "top", sign);
+    if (PHONE) { dock("c-stack", "bottom", btn("moreBtn"), btn("previewBtn"), btn("quickTidy"), btn("quickEdges")); more(["organizeBtn", "deskBtn", "new", "galleryBtn", "settingsBtn", "fullBtn"]); }
+    else dock("c-board", "right", group("Sort", ["quickTidy", "quickEdges", "organizeBtn"]), group("View", ["previewBtn", "deskBtn", "fullBtn"]), group("Puzzle", ["new", "galleryBtn", "settingsBtn"]));
+  }
+  // the progress picture (B) and pips (C) follow --p
+  new MutationObserver(() => {
+    const p = Number(getComputedStyle(document.documentElement).getPropertyValue("--p")) || 0;
+    document.querySelectorAll(".pips i").forEach((e, k) => e.classList.toggle("on", k < Math.round(p * 10)));
+  }).observe(document.documentElement, { attributes: true, attributeFilter: ["style"] });
+  const src = () => { for (const im of document.querySelectorAll(".pcard img")) im.src = $("previewImg").src; };
+  new MutationObserver(src).observe($("previewImg"), { attributes: true, attributeFilter: ["src"] });
+}
 ui.replayDone = () => { if ($("warn").hidden && $("picker").hidden) $("done").hidden = false; };
 
 // Preview window: drag it by its title bar, resize from the corner; the × closes it. Position + size are remembered.

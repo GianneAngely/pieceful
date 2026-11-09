@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Pieceful</title>
 <link rel="stylesheet" href="assets/fonts/fredoka.css">
+<link rel="stylesheet" href="src/layouts.css">
 <style>
   /* Pieceful look: cream stationery, warm brown ink outlines, Fredoka, pastel table. Layout follows tanggle.io:
      plain table, outlined frame, one floating toolbar at the top centre, progress top right. */
@@ -233,7 +234,7 @@
 <div id="game"></div>
 
 <!-- toolbar -->
-<div class="tools" role="toolbar" aria-label="Puzzle tools">
+<div class="tools" role="toolbar" aria-label="Puzzle tools" data-edge="top">
   <button id="new" title="New puzzle (N)" aria-label="New puzzle"><svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><path d="M7 11h5.2a3 3 0 1 1 5.6 0H23v5.2a3 3 0 1 1 0 5.6V27H7z" fill="#ff9db4" stroke="#7a4a2e" stroke-width="2.2"/><path d="M11 6.5l1.2-2.2M16 5V2.8M20.6 6.5l-1.2-2.2" stroke="#7a4a2e" stroke-width="1.8"/></svg></button>
   <span class="sep" aria-hidden="true"></span>
   <button id="organizeBtn" title="Organize pieces" aria-label="Organize pieces" aria-haspopup="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3.6a2.2 2.2 0 1 1 4 0H15v3.6a2.2 2.2 0 1 1 0 4V19H4z"/><path d="M17 4.5h3.5V8"/></svg></button>
@@ -248,7 +249,7 @@
 </div>
 
 <!-- progress, top right -->
-<div class="hud" aria-live="polite">
+<div class="hud" aria-live="polite" data-edge="hud">
   <div class="name" id="puzzleName"></div>
   <div id="progress"></div>
   <div id="timer" hidden>0:00</div>
