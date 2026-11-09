@@ -91,7 +91,7 @@ try {
 
   // a piece dropped near its spot locks into the frame and can't be dragged away
   const p0 = await ev("pd.at(0)");
-  await drag(p0, await ev("(() => { const h = pd.home(0); return [h[0] + 6, h[1] + 5]; })()"));
+  await drag(p0, await ev("(() => { const h = pd.home(0); return [h[0] + 3, h[1] + 2]; })()"));
   check("piece snaps into the frame", (await ev("pd.state().locked")) === 1);
   const h0 = await ev("pd.at(0)");
   await drag(h0, [h0[0] + 120, h0[1] + 90]);
@@ -159,7 +159,7 @@ try {
   await sleep(300);
   check("credits list the CC0 tracks", (await ev("[...document.querySelectorAll('#creditsList p')].filter((p) => p.textContent.includes('CC0')).length")) === 3);
   await shot("4c-credits");
-  check("table colour applies", (await ev("pd.scene.cameras.main.backgroundColor.rgba")) === "rgba(244,217,224,1)");
+  check("table colour applies", (await ev("getComputedStyle(document.body).backgroundColor")) === "rgb(244, 217, 224)");
   await click("settingsClose");
 
   // auto-save then reload: same positions, groups, timer setting
@@ -174,7 +174,7 @@ try {
   const t1 = await ev("pd.scene.elapsed()");
   check("play time kept across reload", t1 >= t0 - 1000 && t1 > 500, `${Math.round(t0)} -> ${Math.round(t1)}`);
   check("timer setting kept", await ev("!document.getElementById('timer').hidden"));
-  check("table colour and music track kept", (await ev("pd.scene.cameras.main.backgroundColor.rgba")) === "rgba(244,217,224,1)" && (await ev("pd.audio.track")) === "night");
+  check("table colour and music track kept", (await ev("getComputedStyle(document.body).backgroundColor")) === "rgb(244, 217, 224)" && (await ev("pd.audio.track")) === "night");
   await shot("5-resumed");
 
   // ?new starts over

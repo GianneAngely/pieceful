@@ -56,3 +56,50 @@
   .rail-phone #done h2 { margin: 10px 48px 4px; font-size: 21px; }
   body.done-up .a-bar { display: none; }
 }
+
+/* ---- play together ---- */
+#together { width: min(620px, calc(100vw - 20px)); }
+#together h4 { display: inline-block; font-size: 11.5px; font-weight: 700; letter-spacing: .7px; text-transform: uppercase; color: #a3304f; background: #ffdfe8;
+  border: 1.5px solid #f3b3c6; border-radius: 999px; padding: 2px 9px; margin: 8px 0 6px; }
+#together .hint { margin: 0 0 8px; color: var(--muted); font-size: 14px; }
+.me { display: grid; gap: 8px; }
+.me input, #coopCode { font: 600 16px "Fredoka", system-ui, sans-serif; color: var(--ink); padding: 8px 12px; border: 2.5px solid var(--ink); border-radius: 12px; background: var(--paper); min-width: 0; }
+#coopCode { text-transform: uppercase; letter-spacing: 2px; width: 130px; }
+#coopColors { grid-template-columns: repeat(8, 1fr); max-width: 330px; }
+.coop-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.coop-grid section { background: var(--paper); border: 2px solid rgba(122,74,46,.25); border-radius: 16px; padding: 10px 12px 12px; }
+.row2 { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+@media (max-width: 560px) { .coop-grid { grid-template-columns: 1fr; } }
+#lobbyList { display: grid; gap: 8px; }
+.lobby-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px 8px 14px; background: var(--paper); border: 2px solid rgba(122,74,46,.25); border-radius: 14px; }
+.lobby-row span { display: grid; } .lobby-row small { color: var(--muted); font-size: 13.5px; }
+.codecard { display: grid; justify-items: center; gap: 6px; padding: 14px; background: #fff3e2; border: 2.5px dashed var(--ink); border-radius: 18px; text-align: center; }
+.codecard small { color: var(--muted); font-weight: 600; }
+.codecard b { font-size: 40px; letter-spacing: 6px; color: #c2476a; -webkit-text-stroke: 1px var(--ink); }
+.codecard span { font-size: 14px; color: var(--muted); }
+.players { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.players li { display: flex; align-items: center; gap: 10px; padding: 6px 10px; background: var(--paper); border-radius: 12px; border: 2px solid rgba(122,74,46,.2); font-weight: 600; }
+.players li i { width: 16px; height: 16px; border-radius: 50%; background: var(--c); border: 2px solid var(--ink); }
+.players li small { margin-left: auto; color: var(--muted); }
+/* table chip + quick emotes, top right while at a table */
+.coopbar { position: fixed; right: 12px; top: 10px; z-index: 4; display: flex; gap: 6px; align-items: center; padding: 5px; background: var(--cream); border: 2.5px solid var(--ink);
+  border-radius: 999px; box-shadow: 0 4px 0 rgba(122,74,46,.2), 0 10px 22px rgba(50,25,8,.15); }
+.coopbar > button { display: flex; align-items: center; gap: 6px; border: 0; background: #fff3e2; border-radius: 999px; padding: 4px 10px 4px 6px; font: 700 14px "Fredoka", system-ui, sans-serif; color: var(--ink2); letter-spacing: 1px; cursor: pointer; }
+.coopbar .dots { display: flex; }
+.coopbar .dots i { width: 14px; height: 14px; border-radius: 50%; background: var(--c); border: 2px solid var(--cream); margin-left: -4px; box-shadow: 0 0 0 1.5px var(--ink); }
+.coopbar .dots i:first-child { margin-left: 0; }
+.emotes { display: flex; gap: 2px; }
+.emotes button { width: 34px; height: 34px; border: 0; border-radius: 50%; background: transparent; font-size: 18px; cursor: pointer; }
+.emotes button:hover { background: #fff; transform: scale(1.12); }
+.rail-phone .coopbar { left: 8px; right: 8px; justify-content: space-between; }
+.in-room .hud { top: 62px; }
+/* other players' cursors */
+.cursor { position: fixed; left: 0; top: 0; z-index: 3; pointer-events: none; transition: transform .09s linear, opacity .3s ease; }
+.cursor svg { width: 22px; height: 22px; fill: var(--c); stroke: #fff; stroke-width: 1.6; filter: drop-shadow(0 2px 2px rgba(50,25,8,.35)); }
+.cursor span { position: absolute; left: 18px; top: 16px; white-space: nowrap; padding: 2px 8px; border-radius: 999px; background: var(--c); color: #fff; font: 700 12.5px "Fredoka", system-ui, sans-serif;
+  border: 1.5px solid rgba(60,30,20,.35); text-shadow: 0 1px 0 rgba(0,0,0,.2); }
+.emote { position: fixed; z-index: 6; font-size: 30px; pointer-events: none; animation: rise 1.8s ease-out forwards; }
+@keyframes rise { 0% { transform: translateY(8px) scale(.6); opacity: 0; } 15% { transform: translateY(0) scale(1.1); opacity: 1; } 100% { transform: translateY(-40px) scale(1); opacity: 0; } }
+.toast { position: fixed; left: 50%; top: 14px; transform: translateX(-50%); z-index: 8; background: var(--ink2); color: var(--cream); padding: 9px 16px; border-radius: 999px; font-weight: 600; font-size: 14.5px;
+  box-shadow: 0 8px 22px rgba(50,25,8,.3); max-width: calc(100vw - 30px); text-align: center; }
+.rail-phone .toast { top: auto; bottom: 120px; }

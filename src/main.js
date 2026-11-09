@@ -6,6 +6,8 @@ import { createBoard, done, find, group, load, moveGroup, save, snap } from "./b
 import * as store from "./store.js";
 import * as lib from "./library.js";
 import { audio, renderPreview, TRACKS } from "./audio.js";
+import { boxSize, drawBox, drawLid } from "./box.js";
+import { coop } from "./coop.js";
 
 const DPR = Math.min(window.devicePixelRatio || 1, 2);
 const TOUCH = matchMedia("(pointer: coarse)").matches;
@@ -52,13 +54,13 @@ function makePuzzle(count, seed, img) {
     p.frame = { x: ax, y: ay, w: sw, h: sh };
     p.path = new Path2D(); trace(p.path, p.outline, p.x, p.y);   // cell-local, for hit tests
   }
-  return { ...puz, W, H, L, img, atlas, shadow, seed, count };
+  return { ...puz, W, H, L, img, atlas, shadow, seed, count, ...boxSize(W, H) };
 }
 
 // ---- table layout: an even lattice of slots in rings around the frame (like tanggle's starting layout) ----
 // The lattice is stretched a little so the first ring sits the same gap away on every side of the frame.
 function lattice(puz) {
-  const { W, H, cw, ch, pad } = puz, gap = pad * 1.1;
+  const { W, H, cw, ch, pad } = puz, gap = pad * 0.9 + puz.rim + puz.peek;
   const mx = Math.max(1, Math.round((W + 2 * gap + cw) / (cw + pad * 1.5))), my = Math.max(1, Math.round((H + 2 * gap + ch) / (ch + pad * 1.5)));
   const sx = (W + 2 * gap + cw) / mx, sy = (H + 2 * gap + ch) / my;
   // cell (j, i): top-left at (-gap - cw + j * sx, -gap - ch + i * sy); j in 1..mx-1 and i in 1..my-1 is over the frame
@@ -68,10 +70,10 @@ function lattice(puz) {
 // The band sizes are picked so the table takes the screen's shape (`aspect` = width / height); every row gets its share
 // of pieces, spaced evenly along it, so the ring looks even on all four sides with no empty band.
 function ringSlots(puz, n, aspect) {
-  const { W, H, cw, ch, pad } = puz, sx = cw + pad * 1.5, sy = ch + pad * 1.5, g = pad * 1.1;
+  const { W, H, cw, ch, pad } = puz, sx = cw + pad * 1.5, sy = ch + pad * 1.5, g = pad * 0.9 + puz.rim, gt = g + puz.peek;   // clear of the box (and the lid standing behind it, on top)
   let best = null;
   for (let ka = 1; ka <= 40; ka++) for (let kb = 1; kb <= 40; kb++) {
-    const w = W + 2 * (g + kb * sx), h = H + 2 * (g + ka * sy);
+    const w = W + 2 * (g + kb * sx), h = H + 2 * (g + ka * sy) + puz.peek;
     const perRow = Math.floor((w + pad * 1.5) / sx), perCol = Math.floor((H + pad * 1.5) / sy), cap = 2 * ka * perRow + 2 * kb * perCol;
     if (cap < n) continue;
     const score = Math.abs(Math.log(w / h / aspect)) + ((cap - n) / Math.max(n, 8)) * (aspect < 1 ? 0.3 : 0.8);   // tall phones: fill the height, rows a bit looser
@@ -102,7 +104,7 @@ function ringSlots(puz, n, aspect) {
   // on a tall screen the rows spread out a little (same gap everywhere, at most 1.7x) so the table fills the height
   const depth = Math.max(1, ...rows.map(([r]) => Math.floor(r / 2) + 1)), want = w / aspect;
   const ry = Math.min(sy * 1.7, Math.max(sy, (want - H - 2 * g) / (2 * depth)));
-  const rowY = (r) => (r % 2 === 0 ? -g - (Math.floor(r / 2) + 1) * ry + pad * 0.75 : H + g + Math.floor(r / 2) * ry + pad * 0.75 + (ry - sy));
+  const rowY = (r) => (r % 2 === 0 ? -gt - (Math.floor(r / 2) + 1) * ry + pad * 0.75 : H + g + Math.floor(r / 2) * ry + pad * 0.75 + (ry - sy));
   for (const [r, m] of rows) {
     const len = m === perRow ? rowLen : m * sx, xs = x0 + (rowLen - len) / 2, y = rowY(r);
     for (let q = 0; q < m; q++) out.push([xs + ((q + 0.5) * len) / m - cw / 2, y]);
@@ -139,6 +141,7 @@ class Desk extends Phaser.Scene {
     this.hard = this.saved?.hard ?? data.hard ?? params.has("hard");
     this.mystery = this.saved?.mystery ?? data.mystery ?? false;
     this.crop = this.saved?.crop ?? data.crop ?? null;
+    this.announce = !!data.announce;
   }
 
   create() {
@@ -158,7 +161,7 @@ class Desk extends Phaser.Scene {
     if (this.saved?.rot) this.rot.set(this.saved.rot);
     else if (this.hard) { const r = rng(this.seed ^ 0x51ed); for (let i = 0; i < this.rot.length; i++) this.rot[i] = Math.floor(r() * 4); }
 
-    for (const key of ["atlas", "shadow", "picture"]) if (this.textures.exists(key)) this.textures.remove(key);
+    for (const key of ["atlas", "shadow", "picture", "box", "lid"]) if (this.textures.exists(key)) this.textures.remove(key);
     const tex = this.textures.addCanvas("atlas", puz.atlas), stex = this.textures.addCanvas("shadow", puz.shadow);
     for (const p of puz.pieces) {
       tex.add(p.i, 0, p.frame.x, p.frame.y, p.frame.w, p.frame.h);
@@ -167,8 +170,12 @@ class Desk extends Phaser.Scene {
     this.textures.addCanvas("picture", puz.img);
     if (!this.textures.exists("spark")) this.textures.addCanvas("spark", sparkDot());
 
-    // the frame: a thin outline where the picture goes (redrawn on zoom so it stays ~1.5 screen px)
-    this.frameLine = this.add.graphics();
+    // the wooden box the picture is built in, its lid (with the picture) tucked under it at the top left
+    const kk = Math.min(1, 1500 / puz.L), bx = drawBox(puz.W, puz.H, kk), lid = drawLid(puz.W, puz.H, kk, this.mystery ? null : puz.img);
+    this.textures.addCanvas("lid", lid.canvas); this.textures.addCanvas("box", bx.canvas);
+    // the lid stands behind the box, so the top of the picture shows above it (tap it to peek)
+    this.lidImg = this.add.image(puz.W / 2, puz.H / 2 - puz.peek, "lid").setScale(lid.scale * 0.97).setDepth(-3e6);
+    this.add.image(bx.x, bx.y, "box").setOrigin(0).setScale(bx.scale).setDepth(-2e6);
     this.shadowLayer = this.add.layer();
     this.pieceLayer = this.add.layer();
     this.shadows = []; this.sprites = [];
@@ -196,7 +203,7 @@ class Desk extends Phaser.Scene {
     this.input.mouse?.disableContextMenu();
     this.pocket = [];
     this.input.on("pointerdown", (p) => this.down(p));
-    this.input.on("pointermove", (p) => this.move(p));
+    this.input.on("pointermove", (p) => { const w = this.toWorld(p.x, p.y); coop.cursor(w.x, w.y); this.move(p); });
     this.input.on("pointerup", (p) => this.up(p));
     this.input.on("pointerupoutside", (p) => this.up(p));
     this.input.on("wheel", (p, _o, _dx, dy) => this.zoomAt(p.x, p.y, Math.exp(-dy * 0.0015)));
@@ -220,6 +227,7 @@ class Desk extends Phaser.Scene {
     ui.newPuzzle(this);
     this.updateGlow();
     if (!this.saved) this.saveSoon();
+    if (this.announce) setTimeout(() => coop.puzzleChanged(), 200);   // a new puzzle at a shared table: everyone gets it
   }
 
   // a piece is "in the frame" (locked, like tanggle) when it sits exactly on its spot in the picture
@@ -228,16 +236,12 @@ class Desk extends Phaser.Scene {
 
   // ---- table colour + frame outline ----
   setDesk(d) {
-    this.cameras.main.setBackgroundColor(d.color);
     this.dark = lum(d.color) < 0.45;
-    document.body.style.background = d.color;
+    document.documentElement.style.setProperty("--desk", d.color);   // the canvas is see-through: the table is the page (texture + light in CSS)
     document.documentElement.classList.toggle("dark-desk", this.dark);
     this.drawFrame();
   }
-  drawFrame() {
-    const { W, H } = this.puz, z = this.cameras.main.zoom, w = (1.6 * DPR) / z;
-    this.frameLine.clear().lineStyle(w, this.dark ? 0xfff8ee : 0x7a4a2e, this.dark ? 0.35 : 0.32).strokeRect(-w / 2, -w / 2, W + w, H + w);
-  }
+  drawFrame() {}   // the frame is the wooden box now (drawn once in create)
 
   // ---- camera ----
   // UI that floats over the table (toolbar, docks, progress) marks the screen edge it sits on with data-edge;
@@ -262,7 +266,8 @@ class Desk extends Phaser.Scene {
   // everything on the table: the frame and every piece
   tableRect() {
     const { W, H, cw, ch, pad } = this.puz, b = this.board;
-    let x0 = 0, y0 = 0, x1 = W, y1 = H;
+    const { rim, peek } = this.puz;
+    let x0 = -rim, y0 = -rim - peek, x1 = W + rim, y1 = H + rim;   // the box and the lid standing behind it
     for (let i = 0; i < b.x.length; i++) { x0 = Math.min(x0, b.x[i]); y0 = Math.min(y0, b.y[i]); x1 = Math.max(x1, b.x[i] + cw); y1 = Math.max(y1, b.y[i] + ch); }
     return { x0: x0 - pad * 1.2, y0: y0 - pad * 1.2, x1: x1 + pad * 1.2, y1: y1 + pad * 1.2 };
   }
@@ -316,6 +321,7 @@ class Desk extends Phaser.Scene {
     const from = this.rot[i] * 90;
     this.rot[i] = (this.rot[i] + 1) % 4;
     this.rec?.ev.push(["r", i, this.rot[i]]);
+    coop.send("turn", { i, r: this.rot[i] });
     audio.play("pick");
     if (REDUCED) { this.sync(i); this.saveSoon(); return; }
     this.turning = { i, a: from };
@@ -366,6 +372,29 @@ class Desk extends Phaser.Scene {
     for (const k of group(this.board, i)) { this.sprites[k].setDepth(++this.top); this.shadows[k].setDepth(this.top); }
   }
 
+  // ---- co-op: moves from other players ----
+  remoteMove(i, x, y) {
+    const b = this.board;
+    if (this.finished || this.lockedGroup(i) || (this.drag && find(b, this.drag.i) === find(b, i)) || this.pocket.includes(i)) return;
+    moveGroup(b, i, x - b.x[i], y - b.y[i]);
+    if (!this.remoteUp?.has(find(b, i))) { (this.remoteUp ??= new Set()).add(find(b, i)); this.raise(i); }
+    this.sync(i);
+  }
+  remoteDrop(i, x, y, tol) {
+    const b = this.board;
+    if (this.finished) return;
+    if (this.drag && find(b, this.drag.i) === find(b, i)) this.drag = null;   // both held it: theirs wins
+    this.remoteUp?.delete(find(b, i));
+    if (!this.lockedGroup(i)) moveGroup(b, i, x - b.x[i], y - b.y[i]);
+    this.settle(i, tol, false);
+  }
+  remotePlace(list) {   // organize / pocket: [i, x, y, ...]
+    const b = this.board, ids = [], to = [];
+    for (let q = 0; q < list.length; q += 3) { const i = list[q]; if (group(b, i).length === 1 && !this.locked(i)) { ids.push(i); to.push([list[q + 1], list[q + 2]]); } }
+    if (ids.length) this.glide(ids, to, false);
+  }
+  remoteTurn(i, r) { this.rot[i] = r; this.sync(i); this.saveSoon(); }
+
   // ---- pocket (like tanggle's): right-click loose pieces to carry up to 5 along with the cursor ----
   pocketToggle(p) {
     const w = this.toWorld(p.x, p.y), i = this.hit(w.x, w.y);
@@ -388,19 +417,21 @@ class Desk extends Phaser.Scene {
       this.sync(i);
       this.rec?.ev.push(["s", [i, R1(b.x[i]), R1(b.y[i])]]);
     });
+    coop.send("place", { list: list.flatMap((i) => [i, b.x[i], b.y[i]]) });
     audio.play("click");
     this.saveSoon();
   }
 
   // ---- organize (tanggle's Organization menu): loose pieces glide to neat slots ----
   loose() { const b = this.board; return this.puz.pieces.map((p) => p.i).filter((i) => group(b, i).length === 1 && !this.locked(i)); }
-  glide(ids, slots) {
+  glide(ids, slots, mine = true) {
+    if (mine) coop.send("place", { list: ids.flatMap((i, k) => [i, slots[k][0], slots[k][1]]) });
     const b = this.board, from = ids.map((i) => [i, b.x[i], b.y[i]]);
     for (const i of ids) this.raise(i);
     this.rec?.ev.push(["s", ids.flatMap((i, k) => [i, R1(slots[k][0]), R1(slots[k][1])])]);
     const step = (t) => from.forEach(([i, x, y], k) => { b.x[i] = x + (slots[k][0] - x) * t; b.y[i] = y + (slots[k][1] - y) * t; this.sync(i); });
-    if (REDUCED) { step(1); this.fit(false); }
-    else { const o = { t: 0 }; this.tweens.add({ targets: o, t: 1, duration: 480, ease: "Cubic.easeInOut", onUpdate: () => step(o.t), onComplete: () => { this.fit(true); this.saveSoon(); } }); }
+    if (REDUCED) { step(1); if (mine) this.fit(false); }
+    else { const o = { t: 0 }; this.tweens.add({ targets: o, t: 1, duration: 480, ease: "Cubic.easeInOut", onUpdate: () => step(o.t), onComplete: () => { if (mine) this.fit(true); this.saveSoon(); } }); }
     audio.play("pick");
     this.saveSoon();
     return ids.length;
@@ -521,6 +552,7 @@ class Desk extends Phaser.Scene {
       d.x = w.x; d.y = w.y;
       if (this.lift) { this.lift.ax = w.x; this.lift.ay = w.y; }
       this.sync(d.i);
+      coop.dragging(d.i, this.board.x[d.i], this.board.y[d.i]);
     } else if (this.pocket.length && !this.drag) this.pocketFollow(p);
     if (this.pan && p.id === this.pan.id && !this.pinch) {
       const nx = this.pan.sx - (p.x - this.pan.x) / cam.zoom, ny = this.pan.sy - (p.y - this.pan.y) / cam.zoom, now = performance.now(), dt = Math.max(1, now - (this.pan.t ?? now - 16));
@@ -531,6 +563,11 @@ class Desk extends Phaser.Scene {
   up(p) {
     if (this.pinch) { if (!this.input.pointer1.isDown && !this.input.pointer2.isDown) this.pinch = null; return; }
     if (this.drag && p.id === this.drag.id && !this.drag.sticky) this.drop();
+    if (this.pan && p.id === this.pan.id && Math.hypot(p.x - this.pan.x, p.y - this.pan.y) < 6 * DPR) {   // a tap on the lid: peek at the picture
+      const w = this.toWorld(p.x, p.y), L = this.lidImg, { W, H, rim } = this.puz;
+      const lb = L.getBounds(), onLid = lb.contains(w.x, w.y), onBox = w.x > -rim && w.y > -rim && w.x < W + rim && w.y < H + rim;
+      if (onLid && !onBox && !this.mystery) ui.setPreview($("preview").hidden);
+    }
     if (this.pan && p.id === this.pan.id) {
       // touch: the table glides on and slows down (deceleration), like tanggle on a phone
       const { vx = 0, vy = 0, t = 0 } = this.pan, cam = this.cameras.main;
@@ -550,6 +587,13 @@ class Desk extends Phaser.Scene {
       if (dbl) { this.liftTo(1, 0, 120); this.turn(i); return; }
     }
     const tol = Math.min(s * 0.3, (24 * DPR) / this.cameras.main.zoom);   // ~24 screen px, never more than 30% of a piece
+    coop.send("drop", { i, x: b.x[i], y: b.y[i], tol });
+    this.settle(i, tol, true);
+  }
+  // a piece (group) was put down at its current spot: snap to neighbours and into the box, with all the feedback.
+  // `mine` = this player's move (counts for the stats); remote co-op moves come through here too
+  settle(i, tol, mine) {
+    const b = this.board, carried = group(b, i).length;   // the pieces that were put down (before they join anything)
     this.rec?.ev.push(["d", i, R1(b.x[i]), R1(b.y[i]), R1(tol)]);
     const fixed = (k) => this.locked(k), turned = (k) => this.rot[k] !== 0;
     let joined = snap(b, i, tol, fixed, turned);
@@ -560,20 +604,25 @@ class Desk extends Phaser.Scene {
       if (Math.hypot(dx, dy) <= tol) { moveGroup(b, i, dx, dy); joined += snap(b, i, tol, fixed, turned); break; }
     }
     framed = this.lockedGroup(i);   // only loose groups are dragged, so locked now = just went into the frame
-    const st = this.stats;
-    st.moves++; st.streak = joined || framed ? st.streak + 1 : 0; st.best = Math.max(st.best, st.streak);
+    if (mine) { const st = this.stats; st.moves++; st.streak = joined || framed ? st.streak + 1 : 0; st.best = Math.max(st.best, st.streak); }
+    if (framed && mine) coop.placed(carried);
     const L = this.lift, cx = b.x[i] + this.puz.cw / 2, cy = b.y[i] + this.puz.ch / 2;
     if (L) { L.ax = cx; L.ay = cy; }
     if (joined || framed) {
       if (this.lockedGroup(i)) { for (const k of group(b, i)) { this.sprites[k].setDepth(-1e6 + k); this.shadows[k].setDepth(-1e6 + k); } }   // framed pieces lie under the loose ones
       else this.raise(i);
-      this.liftTo(1, 0, 70, "Sine.easeIn", () => this.liftTo(1.03, 0.1, 80, "Sine.easeOut", () => this.liftTo(1, 0, 160, "Back.easeOut")));
-      if (!REDUCED) this.sparks.explode(joined >= 6 ? 16 : 9, cx, cy);
+      if (mine) this.liftTo(1, 0, 70, "Sine.easeIn", () => this.liftTo(1.03, 0.1, 80, "Sine.easeOut", () => this.liftTo(1, 0, 160, "Back.easeOut")));
+      if (!REDUCED) {
+        this.sparks.explode(joined >= 6 ? 16 : 9, cx, cy);
+        // a soft warm glow blooms at the joint
+        const ps = Math.min(this.puz.cw, this.puz.ch), glow = this.add.image(cx, cy, "spark").setDepth(1e9 + 1).setBlendMode("ADD").setTint(0xffe6b0).setAlpha(0.9).setScale((ps * 0.5) / 64);
+        this.tweens.add({ targets: glow, scale: (ps * 2.4) / 64, alpha: 0, duration: 520, ease: "Cubic.easeOut", onComplete: () => glow.destroy() });
+      }
       if (!done(b)) audio.play(joined >= Math.max(6, this.puz.pieces.length * 0.1) ? "chime" : "click");
       ui.progress(this); this.updateGlow();
-    } else this.liftTo(1, 0, 150);
+    } else if (mine) this.liftTo(1, 0, 150);
     this.sync(i);
-    window.pdEvents?.push({ t: "drop", i, joined, framed });
+    window.pdEvents?.push({ t: mine ? "drop" : "remote-drop", i, joined, framed });
     if (done(b)) this.finish();
     this.saveSoon();
   }
@@ -589,7 +638,8 @@ class Desk extends Phaser.Scene {
       this.tweens.add({ targets: o, t: 1, duration: REDUCED ? 0 : 600, ease: "Sine.easeInOut", onUpdate: () => { moveGroup(b, 0, o.x + dx * o.t - b.x[0], o.y + dy * o.t - b.y[0]); this.sync(0); }, onComplete: () => ui.progress(this) });
     }
     const m = 0.06;
-    this.finishRect = { x0: -W * m - pad, x1: W * (1 + m) + pad, y0: -H * m - pad, y1: H * (1 + m) + pad };
+    const { rim, peek } = this.puz;
+    this.finishRect = { x0: -rim - pad, x1: W + rim + pad, y0: -rim - peek - pad, y1: H + rim + pad };
     this.updateGlow();
     this.tweens.add({ targets: this.shadows, alpha: 0.12, duration: 600 });
     audio.play("click");
@@ -691,6 +741,7 @@ class Desk extends Phaser.Scene {
     }
     if (this.cameras.main.zoom !== this.shadowZoom) this.syncAll();
     ui.tick(this);
+    coop.frame(this);
   }
 }
 
@@ -707,6 +758,12 @@ const DESKS = {
   cocoa: { title: "Cocoa (dark)", color: "#2e2328" },
 };
 const DEFAULT_DESK = "lavender";
+// shortcut keys: id: [default key, button it presses, label]
+const KEY_ACTIONS = {
+  outside: ["o", "orgOutside", "Organize pieces outside frame"], shuffle: ["k", "orgShuffle", "Shuffle pieces outside frame"], edges: ["e", "orgEdges", "Edge pieces first"],
+  glow: ["r", "orgGlow", "Highlight loose pieces"], centre: ["x", "orgCenter", "Find centre"], peek: ["p", "previewBtn", "Peek at the picture"], new: ["n", "new", "New puzzle"],
+  together: ["t", "togetherBtn", "Play together"],
+};
 
 // soft white dot with a small cross glint, for snap sparkles
 function sparkDot() {
@@ -780,12 +837,6 @@ const ui = {
     $("deskColor").oninput = () => this.pickDesk({ id: "custom", color: $("deskColor").value });
     $("deskReset").onclick = () => this.pickDesk({ id: DEFAULT_DESK });
     this.showSettings();
-    // title card: the first touch, click or key anywhere closes it (it never blocks the table underneath)
-    const closeTitle = () => {
-      $("titleCard")?.classList.add("gone"); setTimeout(() => $("titleCard")?.remove(), 400);
-      removeEventListener("pointerdown", closeTitle, true); removeEventListener("keydown", closeTitle, true);
-    };
-    addEventListener("pointerdown", closeTitle, true); addEventListener("keydown", closeTitle, true);
     for (const ev of ["pointerdown", "keydown"]) addEventListener(ev, () => audio.unlock(), { capture: true });
     addEventListener("keydown", (e) => {
       if (e.key !== "Escape") return;
@@ -795,12 +846,13 @@ const ui = {
     });
     this.setTimer(pref("timer") === "1");
     $("timerToggle").onchange = () => { this.setTimer($("timerToggle").checked); pref("timer", $("timerToggle").checked ? "1" : "0"); };
-    // keyboard shortcuts, like tanggle's (shown in the menu and the tooltips)
+    // keyboard shortcuts: every one can be changed in Settings > Controls
+    this.initKeys();
     addEventListener("keydown", (e) => {
       if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.target.closest?.("input, select, textarea") || !desk()) return;
-      const act = { o: () => $("orgOutside").click(), k: () => $("orgShuffle").click(), e: () => $("orgEdges").click(), r: () => $("orgGlow").click(),
-        x: () => $("orgCenter").click(), p: () => $("previewBtn").click(), n: () => $("new").click() }[e.key.toLowerCase()];
-      if (act) { e.preventDefault(); act(); }
+      if (this.binding) return;
+      const id = Object.keys(this.keys).find((k) => this.keys[k] && this.keys[k] === e.key.toLowerCase());
+      if (id) { e.preventDefault(); $(KEY_ACTIONS[id][1]).click(); }
     });
     $("previewBtn").onclick = () => { this.closeMenus(); this.setPreview($("preview").hidden); };
     $("previewClose").onclick = () => this.setPreview(false);
@@ -868,6 +920,31 @@ const ui = {
     $("zoneGo").disabled = $("zoneMix").disabled = true;
     $("zones").hidden = false;
   },
+  initKeys() {
+    let saved = {};
+    try { saved = JSON.parse(pref("keys") ?? "{}"); } catch {}
+    this.keys = Object.fromEntries(Object.entries(KEY_ACTIONS).map(([id, [def]]) => [id, id in saved ? saved[id] : def]));
+    const show = () => {
+      $("keyList").replaceChildren(...Object.entries(KEY_ACTIONS).flatMap(([id, [, , label]]) => {
+        const dt = document.createElement("dt"), b = document.createElement("button"), dd = document.createElement("dd");
+        b.textContent = this.keys[id] ? this.keys[id].toUpperCase() : "—"; dd.textContent = label;
+        b.onclick = () => { this.binding = id; b.classList.add("wait"); b.textContent = "Press a key"; };
+        dt.append(b); return [dt, dd];
+      }));
+      for (const [id, [, btn]] of Object.entries(KEY_ACTIONS)) { const k = $(btn).querySelector?.("kbd"); if (k) k.textContent = (this.keys[id] ?? "").toUpperCase(); }
+    };
+    addEventListener("keydown", (e) => {
+      if (!this.binding) return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      const key = e.key === "Escape" ? "" : e.key.length === 1 ? e.key.toLowerCase() : null;
+      if (key === null || key === " ") return;
+      for (const id in this.keys) if (key && this.keys[id] === key) this.keys[id] = "";   // a key does one thing
+      this.keys[this.binding] = key; this.binding = null;
+      pref("keys", JSON.stringify(this.keys)); show();
+    }, true);
+    $("keysReset").onclick = () => { this.keys = Object.fromEntries(Object.entries(KEY_ACTIONS).map(([id, [def]]) => [id, def])); pref("keys", "{}"); show(); };
+    show();
+  },
   tab(name) {
     for (const t of document.querySelectorAll("#settings [data-tab]")) t.classList.toggle("on", t.dataset.tab === name);
     for (const p of document.querySelectorAll("#settings [data-panel]")) p.hidden = p.dataset.panel !== name;
@@ -919,7 +996,7 @@ const ui = {
     const crop = item && ref === this.cropRef && !fullCrop(this.crop) ? { ...this.crop } : null;
     item ??= await lib.find(DEFAULT_REF);
     desk().scene.restart({ item, picture: await lib.picture(item, LONG, crop), count: n, seed: this.pickSeed ?? Date.now() % 1e9,
-      hard: $("hardMode").checked, mystery: $("mystery").checked, crop });
+      hard: $("hardMode").checked, mystery: $("mystery").checked, crop, announce: true });
     this.pickSeed = null;
   },
 
@@ -935,6 +1012,9 @@ const ui = {
     num.value = String(clampN(params.get("n") ?? 48));
     $("start").onclick = () => this.ask(this.choice, clampN(num.value));
     $("pickClose").onclick = () => { $("picker").hidden = true; };
+    $("heroContinue").onclick = () => { $("picker").hidden = true; };
+    $("heroUpload").onclick = () => $("photoFile").click();
+    $("heroTogether").onclick = () => { $("picker").hidden = true; coop.open(); };
     $("pickBack").onclick = () => this.step(1);
     $("photoBtn").onclick = () => $("photoFile").click();
     $("photoFile").onchange = async () => {
@@ -951,13 +1031,17 @@ const ui = {
     $("pickStep1Tab").onclick = () => this.step(1);
   },
   step(n) {
+    if (n === 2) { $("picker").classList.remove("home"); $("pickHero").hidden = true; }
     $("pickStep1").hidden = n !== 1; $("pickStep2").hidden = n !== 2;
     $("pickStep1Tab").classList.toggle("on", n === 1); $("pickStep2Tab").classList.toggle("on", n === 2);
     $("pickStep1Tab").classList.toggle("done", n === 2);
     if (n === 2) { this.syncRange(); this.drawCut(); }
   },
-  async openPicker() {
+  async openPicker(home = false, resume = null) {
     $("done").hidden = true; $("gallery").hidden = true; this.closeMenus();
+    $("picker").classList.toggle("home", home); $("pickHero").hidden = !home;
+    $("heroContinue").hidden = !resume;
+    if (resume) $("heroContinueText").textContent = `${(await lib.find(resume.image))?.title ?? "Your puzzle"} · ${resume.count} pieces`;
     this.choice ??= desk()?.item.ref ?? DEFAULT_REF;
     this.pickSeed = Date.now() % 1e9;   // the cut lines in step 2 are the ones the puzzle will have
     await this.renderPicker();
@@ -1117,6 +1201,8 @@ const ui = {
       row("clock", "Finished in ", B(fmtLong(ms)), " with ", B(`${st.moves} moves`), "."),
       row("piece", B(`${s.puz.pieces.length} pieces`), ` of ${s.item.title}.`),
       row("star", "Best streak: ", B(`${st.best} joins`), " in a row."));
+    const tally = coop.tally();   // at a shared table: who placed the most
+    if (tally) $("doneStats").append(row("piece", "Together: ", ...tally.flatMap((t, k) => [k ? ", " : "", B(t.name), ` ${t.placed}`]), "."));
     $("doneGame").replaceChildren(...(s.item.game ? [gameLink(s.item.game)] : []));
     $("replayBtn").hidden = !s.rec?.ev.length;
     setTimeout(() => { if ($("warn").hidden) $("done").hidden = false; }, 900);
@@ -1134,7 +1220,7 @@ ui.cardSpace = () => {
 // Desktop: a rail on the left with a latte cup that fills as pieces go into the frame, then the tools in labelled groups.
 // Phone: a tab bar at the bottom (thumb reach) with the cup raised in the middle; the rest is in More.
 // The tool buttons live in the hidden .tools holder in index.html and are moved into the rail here.
-const SHORT = { new: "New", galleryBtn: "Gallery", organizeBtn: "Organize", previewBtn: "Peek", deskBtn: "Table", settingsBtn: "Settings", fullBtn: "Full screen",
+const SHORT = { togetherBtn: "Together", new: "New", galleryBtn: "Gallery", organizeBtn: "Organize", previewBtn: "Peek", deskBtn: "Table", settingsBtn: "Settings", fullBtn: "Full screen",
   quickTidy: "Tidy", quickEdges: "Edges", moreBtn: "More" };
 const PHONE = matchMedia("(max-width: 700px), (max-height: 500px)").matches;   // phones, portrait or landscape
 function initRail() {
@@ -1169,12 +1255,12 @@ function initRail() {
     dock("a-bar", "bottom", btn("quickTidy"), btn("quickEdges"), cup, btn("previewBtn"), btn("moreBtn"));
     const m = mk("div", "menu more"); m.id = "moreSheet"; m.hidden = true;
     const sec = (title, ids) => { m.append(mk("h4", "", title)); for (const id of ids) { const b = btn(id); b.classList.add("item"); m.append(b); } };
-    sec("Sort", ["organizeBtn"]); sec("View", ["deskBtn", "fullBtn"]); sec("Puzzle", ["new", "galleryBtn", "settingsBtn"]);
+    sec("Sort", ["organizeBtn"]); sec("View", ["deskBtn", "fullBtn"]); sec("Puzzle", ["togetherBtn", "new", "galleryBtn", "settingsBtn"]);
     document.body.append(m);
     // a pick in More closes More (a button that opens its own menu then opens it on top)
     m.addEventListener("click", () => { m.hidden = true; $("moreBtn").classList.remove("on"); });
   } else dock("a-rail", "left", cup, mk("span", "prog-name"), group("Sort", ["quickTidy", "quickEdges", "organizeBtn"]), group("View", ["previewBtn", "deskBtn", "fullBtn"]),
-    group("Puzzle", ["new", "galleryBtn", "settingsBtn"]));
+    group("Puzzle", ["togetherBtn", "new", "galleryBtn", "settingsBtn"]));
 }
 ui.replayDone = () => { if ($("warn").hidden && $("picker").hidden) $("done").hidden = false; };
 
@@ -1283,6 +1369,18 @@ let game;
 const desk = () => game?.scene.getScene("desk");
 
 ui.init();
+$("togetherBtn").onclick = () => coop.open();
+coop.init({
+  desk: () => desk(),
+  // the puzzle someone at the table sent: same picture, same cut, same board
+  async load(d) {
+    const snap = d.snap;
+    const item = d.ref.startsWith("pack/") ? await lib.find(d.ref) : { ref: `shared/${Date.now()}`, title: d.title, game: d.game, url: d.picture };
+    if (!item) return;
+    $("picker").hidden = true; $("done").hidden = true;
+    desk()?.scene.restart({ save: snap, item, picture: await lib.picture(item, snap.L, snap.crop) });
+  },
+});
 try { await document.fonts.load('700 20px "Fredoka"'); } catch {}
 // the page can start at 0x0 (hidden tab, early headless load)
 await new Promise((r) => { const f = () => (innerWidth > 0 && innerHeight > 0 ? r() : requestAnimationFrame(f)); f(); });
@@ -1296,11 +1394,12 @@ if (!item) { resume = null; item = await lib.find(DEFAULT_REF); }   // e.g. a ph
 const picture = await lib.picture(item, resume?.L ?? LONG, resume?.crop);
 if (location.search) history.replaceState(null, "", location.pathname + (params.has("mute") ? "?mute" : ""));   // URL options apply once (a reload resumes); ?mute stays
 ui.galleryChanged(await lib.gallery());
-if (resume) $("titleGo").textContent = "Continue";
+// a plain visit opens on the home screen (links with options, tests and the itch embed with ?mute go straight to the table)
+if (!location.search || params.has("home")) ui.openPicker(true, resume);
 game = new Phaser.Game({
   type: Phaser.WEBGL,
   parent: "game",
-  backgroundColor: ui.desk().color,
+  transparent: true,
   banner: false,
   scale: { mode: Phaser.Scale.NONE, width: innerWidth * DPR, height: innerHeight * DPR, zoom: 1 / DPR },
 });
@@ -1309,7 +1408,7 @@ addEventListener("resize", () => game.scale.resize(innerWidth * DPR, innerHeight
 
 // Debug/test hooks for the tools/ checks.
 window.pd = {
-  game, DPR, store, lib, audio, renderPreview, ui,
+  game, DPR, store, lib, audio, renderPreview, ui, coop,
   get scene() { return desk(); },
   // CSS px on the page for piece i's cell centre, and for where it belongs next to piece j
   at(i) { const s = this.scene, b = s.board, p = s.toScreen(b.x[i] + s.puz.cw / 2, b.y[i] + s.puz.ch / 2); return [p.x / DPR, p.y / DPR]; },

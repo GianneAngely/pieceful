@@ -59,6 +59,11 @@ try {
   await shot("4-mystery");
   await t.ev("document.getElementById('mystery').checked = false, 1");
 
+  // keys can be changed: bind "Find centre" to G
+  await t.ev("document.querySelectorAll('#keyList dt button')[4].click(), 1");
+  await t.send("Input.dispatchKeyEvent", { type: "keyDown", key: "g", text: "g" }); await t.send("Input.dispatchKeyEvent", { type: "keyUp", key: "g" });
+  check("a shortcut can be rebound", (await t.ev("pd.ui.keys.centre")) === "g" && (await t.ev("document.querySelectorAll('#keyList dt button')[4].textContent")) === "G");
+  await t.ev("document.getElementById('keysReset').click(), 1");
   // settings: confetti off, shadows off
   await t.ev("document.getElementById('shadowsOn').click(), 1");
   check("piece shadows can be turned off", !(await t.ev("pd.scene.shadowLayer.visible")));
