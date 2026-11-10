@@ -19,6 +19,14 @@
   #light { position: fixed; inset: 0; pointer-events: none; z-index: 1;
     background: radial-gradient(ellipse 75% 65% at 15% 0%, rgba(255,226,180,.30), rgba(255,226,180,0) 70%),
                 radial-gradient(ellipse 120% 105% at 50% 45%, rgba(60,30,20,0) 58%, rgba(60,30,20,.16) 100%); }
+  /* textured tables */
+  html[data-tex="felt"] body { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.6' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .1 0 0 0 0 .2 0 0 0 0 .12 0 0 0 .32 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+  html[data-tex="linen"] body { background-image: repeating-linear-gradient(0deg, rgba(120,90,60,.07) 0 1px, transparent 1px 4px), repeating-linear-gradient(90deg, rgba(120,90,60,.06) 0 1px, transparent 1px 5px),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .45 0 0 0 0 .35 0 0 0 0 .25 0 0 0 .1 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+  html[data-tex="wood"] body { background-image: linear-gradient(rgba(150,100,60,.12), rgba(150,100,60,.12)), url("assets/art/desk-wood.jpg"); background-size: auto, 640px 640px; }
+  .swatch[data-tex="felt"] { background-image: radial-gradient(circle at 30% 30%, rgba(255,255,255,.18), transparent 60%) !important; }
+  .swatch[data-tex="linen"] { background-image: repeating-linear-gradient(0deg, rgba(120,90,60,.18) 0 1px, transparent 1px 3px), repeating-linear-gradient(90deg, rgba(120,90,60,.15) 0 1px, transparent 1px 3px) !important; }
+  .swatch[data-tex="wood"] { background: url("assets/art/desk-wood.jpg") center / 140px !important; }
   .dark-desk #light { background: radial-gradient(ellipse 75% 65% at 15% 0%, rgba(255,200,140,.16), rgba(255,200,140,0) 70%), radial-gradient(ellipse 120% 105% at 50% 45%, rgba(0,0,0,0) 58%, rgba(0,0,0,.3) 100%); }
   button, select, input { font: 600 15px "Fredoka", system-ui, sans-serif; color: var(--ink); }
   button { cursor: pointer; }
@@ -49,7 +57,8 @@
   .menu .item kbd { margin-left: auto; padding-left: 14px; font: 600 13px "Fredoka", system-ui, sans-serif; color: var(--muted); }
   .menu hr { border: 0; border-top: 2px dashed #e7d3b8; margin: 6px 4px; }
   #deskPop { width: 236px; }
-  .swatches { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin: 2px 2px 10px; }
+  .swatches { display: grid; grid-template-columns: repeat(6, 1fr); gap: 7px; margin: 2px 2px 10px; }
+  #deskPop { width: 252px; }
   .swatch { width: 32px; height: 32px; padding: 0; border-radius: 50%; border: 2.5px solid var(--ink); box-shadow: 0 2px 0 var(--edge); }
   .swatch.on { box-shadow: 0 0 0 3px var(--pink); }
   .custom { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 15px; }
@@ -85,11 +94,20 @@
   .tile { padding: 6px; display: flex; flex-direction: column; gap: 4px; background: var(--paper); text-align: left; border-radius: 14px; border: 2.5px solid var(--ink);
     box-shadow: 0 3px 0 var(--edge); transition: transform .12s ease, box-shadow .12s ease; }
   .tile:hover:not(:disabled) { transform: translateY(-3px); box-shadow: 0 6px 0 var(--edge); }
-  .tile img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; display: block; border-radius: 9px; background: #f1e6d8; }
+  .tile img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; display: block; background: #f1e6d8; }
   .tile span { font-size: 15px; padding: 0 2px; }
   .tile small { font-size: 13px; color: var(--muted); padding: 0 2px; }
   .tile.sel { box-shadow: 0 3px 0 var(--edge), 0 0 0 3px var(--pink); }
-  .tile:disabled { opacity: .55; cursor: default; }
+  .tile .pic { position: relative; display: block; border-radius: 9px; overflow: hidden; }
+  /* locked: full-colour card, the picture dimmed and softly blurred under a lock badge, a readable progress line */
+  .tile.locked { cursor: default; }
+  .tile.locked img { filter: blur(1.6px) saturate(.85) brightness(.72); transform: scale(1.04); }
+  .lockbadge { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; transform: translate(-50%, -50%); display: grid; place-items: center;
+    border-radius: 50%; background: var(--cream); border: 2.5px solid var(--ink); box-shadow: 0 3px 0 var(--edge), 0 6px 14px rgba(40,20,10,.35); }
+  .lockbadge svg { width: 24px; height: 24px; color: #a3304f; }
+  .tile small.lockline { display: grid; gap: 4px; color: var(--ink2); font-weight: 600; font-size: 13px; }
+  .lockline i { display: block; height: 7px; border-radius: 99px; background: #f1dfc8; border: 1.5px solid var(--ink); overflow: hidden; }
+  .lockline b { display: block; height: 100%; background: var(--pink); min-width: 4px; }
   .foot { display: flex; gap: 10px; align-items: center; padding: 12px 16px; border-top: 2px dashed #e7d3b8; flex-wrap: wrap; }
   .foot .go { margin-left: auto; }
   #pickStep2 { display: flex; flex-direction: column; min-height: 0; flex: 1; overflow-y: auto; }
@@ -125,6 +143,31 @@
   .panelbody { overflow-y: auto; padding: 14px 18px 18px; display: grid; gap: 12px; align-content: start; }
   .panelbody b.sub { font-size: 16px; }
   .tracks { display: flex; gap: 6px; flex-wrap: wrap; }
+  .player { display: grid; grid-template-columns: 64px 1fr auto; grid-template-areas: "c m e" "b b b" "k k k"; column-gap: 12px; row-gap: 8px; align-items: center;
+    padding: 12px 14px 10px; background: #fff3e2; border: 2.5px solid var(--ink); border-radius: 20px; box-shadow: 0 4px 0 var(--edge); }
+  .player .cover { grid-area: c; width: 64px; height: 64px; object-fit: cover; border-radius: 12px; border: 2px solid var(--ink); box-shadow: 0 3px 0 var(--edge); background: #eee2d2; }
+  .player .meta { grid-area: m; display: grid; min-width: 0; }
+  .player .meta b { font-size: 18px; color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .player .meta small { font-size: 13.5px; color: var(--muted); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .eq { grid-area: e; display: flex; align-items: flex-end; gap: 2.5px; height: 20px; align-self: start; margin-top: 6px; }
+  .eq i { width: 3.5px; height: 30%; border-radius: 2px; background: #c2476a; }
+  .playing .eq i { animation: eq .9s ease-in-out infinite alternate; }
+  .playing .eq i:nth-child(2) { animation-delay: -.3s; } .playing .eq i:nth-child(3) { animation-delay: -.6s; } .playing .eq i:nth-child(4) { animation-delay: -.15s; }
+  @keyframes eq { 0% { height: 20%; } 100% { height: 100%; } }
+  .player .bar { grid-area: b; display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; font-size: 13px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .player .track { height: 8px; border-radius: 99px; background: #f1dfc8; border: 1.5px solid var(--ink); overflow: hidden; }
+  .player .track b { display: block; height: 100%; width: 0; background: var(--pink); }
+  .player .ctrls { grid-area: k; display: flex; justify-content: center; align-items: center; gap: 18px; position: relative; }
+  .player .ctrls button { width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: transparent; display: grid; place-items: center; color: var(--ink2); cursor: pointer; }
+  @media (hover: hover) { .player .ctrls button:hover { background: #fff; } }
+  .player .ctrls svg { width: 26px; height: 26px; fill: currentColor; stroke: none; }
+  .player .ctrls .big { width: 52px; height: 52px; background: var(--pink); border: 2.5px solid var(--ink); box-shadow: 0 3px 0 var(--edge); }
+  .player .ctrls .big svg { width: 28px; height: 28px; }
+  .player .ic-pause, .playing .ic-play { display: none; } .playing .ic-pause { display: block; }
+  #plMute { position: absolute; right: 0; }
+  #plMute svg { fill: none; stroke: currentColor; stroke-width: 2; } #plMute svg path:first-child { fill: currentColor; }
+  #plMute .x, .muted #plMute .w { display: none; } .muted #plMute .x { display: block; }
+  @media (max-width: 600px) { .player { grid-template-columns: 52px 1fr auto; padding: 10px 12px 8px; } .player .cover { width: 52px; height: 52px; } .player .ctrls { gap: 12px; } }
   .tracks button { border: 2.5px solid var(--ink); border-radius: 999px; padding: 5px 12px; background: var(--paper); box-shadow: 0 2px 0 var(--edge); }
   .tracks button.on { background: var(--butter); }
   .slider { display: grid; gap: 4px; font-weight: 600; font-size: 15px; }
@@ -274,7 +317,8 @@
   <button class="item" id="orgZones"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="2"/><path d="M9.2 3.5v17M14.8 3.5v17M3.5 9.2h17M3.5 14.8h17"/></svg>Organize pieces by zones</button>
   <button class="item" id="orgOutside"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="8" height="8" rx="1" stroke-dasharray="2.2 2"/><path d="M3.5 3.5h3M10.5 3.5h3M17.5 3.5h3M3.5 20.5h3M10.5 20.5h3M17.5 20.5h3"/></svg>Organize pieces outside frame<kbd>O</kbd></button>
   <button class="item" id="orgShuffle"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h3.5c4 0 5 10 9 10H20M4 17h3.5c1.6 0 2.6-1.6 3.4-3.4M13.1 10.4C14 8.6 15 7 16.5 7H20M17.5 4.5 20 7l-2.5 2.5M17.5 14.5 20 17l-2.5 2.5"/></svg>Shuffle pieces outside frame<kbd>K</kbd></button>
-  <button class="item" id="orgEdges"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="8.5" y="8.5" width="7" height="7" rx="1" stroke-dasharray="2 2"/></svg>Edge pieces first<kbd>E</kbd></button>
+  <button class="item" id="orgEdges"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="8.5" y="8.5" width="7" height="7" rx="1" stroke-dasharray="2 2"/></svg>Edge pieces to the Edges tray<kbd>E</kbd></button>
+  <button class="item" id="orgColours"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="9" r="3.2"/><circle cx="16" cy="9" r="3.2"/><circle cx="12" cy="16" r="3.2"/></svg>Sort by colour into the Colours tray<kbd>C</kbd></button>
   <hr>
   <button class="item" id="orgGlow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/><circle cx="12" cy="12" r="3"/></svg>Highlight loose pieces<kbd>R</kbd></button>
   <button class="item" id="orgCenter"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/><circle cx="12" cy="12" r="1.6"/></svg>Find centre<kbd>X</kbd></button>
@@ -285,6 +329,7 @@
   <h4>Table</h4>
   <div class="swatches" id="deskSwatches"></div>
   <label class="custom">Any colour <input type="color" id="deskColor" value="#e6dcf0"> <span id="deskHex"></span></label>
+  <label class="check" style="margin-top:10px"><input type="checkbox" id="hintOn"><span>Faint picture in the box</span></label>
   <div style="display:flex;justify-content:flex-end;margin-top:10px"><button class="pill" id="deskReset">Reset</button></div>
 </div>
 
@@ -308,7 +353,20 @@
   </div>
   <div class="panelbody" data-panel="sound">
     <b class="sub">Music</b>
-    <div class="tracks" id="tracks"></div>
+    <!-- now playing: cover, title + mood, progress, prev / play-pause / next, mute, a little equalizer while playing -->
+    <div class="player" id="player">
+      <img class="cover" id="plCover" alt="">
+      <div class="meta"><b id="plTitle"></b><small id="plMood"></small></div>
+      <span class="eq" id="plEq" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+      <div class="bar"><span id="plAt">0:00</span><div class="track"><b id="plFill"></b></div><span id="plLeft">-0:00</span></div>
+      <div class="ctrls">
+        <button id="plPrev" aria-label="Previous track"><svg viewBox="0 0 24 24"><path d="M11.5 6.5 5 12l6.5 5.5zM19 6.5 12.5 12l6.5 5.5z"/></svg></button>
+        <button id="plPlay" class="big" aria-label="Play"><svg viewBox="0 0 24 24" class="ic-play"><path d="M8 5.5v13l10.5-6.5z"/></svg><svg viewBox="0 0 24 24" class="ic-pause"><rect x="6.5" y="5.5" width="4" height="13" rx="1.2"/><rect x="13.5" y="5.5" width="4" height="13" rx="1.2"/></svg></button>
+        <button id="plNext" aria-label="Next track"><svg viewBox="0 0 24 24"><path d="M12.5 6.5 19 12l-6.5 5.5zM5 6.5 11.5 12 5 17.5z"/></svg></button>
+        <button id="plMute" aria-label="Mute music"><svg viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path class="w" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/><path class="x" d="M16 9.5l5 5M21 9.5l-5 5"/></svg></button>
+      </div>
+    </div>
+    <div class="tracks" id="tracks" hidden></div>
     <label class="slider"><span>Music volume <span id="musicPct" class="pct"></span></span><input type="range" id="musicVol" min="0" max="100" step="5"></label>
     <label class="check"><input type="checkbox" id="sfxOn"> Sound effects</label>
     <label class="slider"><span>Effects volume <span id="sfxPct" class="pct"></span></span><input type="range" id="sfxVol" min="0" max="100" step="5"></label>

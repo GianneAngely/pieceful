@@ -2,7 +2,10 @@
 // Drawn once per puzzle on canvases in Pieceful's pencil style: warm wood, soft grain, brown ink outline.
 // Sizes are in picture px; `k` scales the canvas down so big puzzles don't eat texture memory.
 
-export const boxSize = (W, H) => { const L = Math.max(W, H); return { rim: Math.round(L * 0.05), peek: Math.round(Math.min(W, H) * 0.2) }; };
+// rim: wood around the board. The lid (picture side up, LID x the box) lies on the table above the box, fully in view;
+// peek = the room it takes there (its height + a gap on each side)
+export const LID = 0.32;
+export const boxSize = (W, H) => { const L = Math.max(W, H), rim = Math.round(L * 0.05); return { rim, peek: Math.round((H + 1.5 * rim) * LID + L * 0.07) }; };
 
 const INK = "#7a4a2e";
 

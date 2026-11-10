@@ -164,6 +164,14 @@ export const audio = {
     this.bed = T && !T.file ? bed(this.ctx, fresh, T.bed) : null;
     if (T?.file) this.playFile(name, fresh);
     this.bar = 0; this.next = this.ctx.currentTime + 0.4;
+    this.t0 = this.next;   // the player's progress bar counts from here
+  },
+  // seconds into the current track and its length (a synth track's "song" is 32 bars; a recording, its loop)
+  position() {
+    const T = TRACKS[this.track];
+    if (!T || !this.ctx) return null;
+    const len = T.file ? T.loop : (60 / T.bpm) * 4 * 32, at = Math.max(0, this.ctx.currentTime - (this.t0 ?? this.ctx.currentTime));
+    return { at: at % len, len };
   },
   // a recorded track: fetched and decoded the first time it is picked, then looped sample-exact
   async playFile(name, out) {

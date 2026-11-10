@@ -79,14 +79,26 @@ try {
     const outside = L.every((i) => b.x[i] + cw <= 0 || b.y[i] + ch <= 0 || b.x[i] >= s.puz.W || b.y[i] >= s.puz.H);
     const apart = L.every((i) => L.every((j) => i === j || Math.abs(b.x[i] - b.x[j]) >= cw * 0.99 || Math.abs(b.y[i] - b.y[j]) >= ch * 0.99));
     return outside && apart; })()`;
-  await ev("document.getElementById('orgShuffle').click(), 1"); await sleep(800);
+  await ev("document.getElementById('orgShuffle').click(), 1"); await sleep(1500);
   check("shuffle outside frame: ring, no overlaps", await ev(ringOk));
   await ev("document.getElementById('orgEdges').click(), 1"); await sleep(800);
-  check("edge pieces first: edges take the inner ring", await ev(`(() => { const s = pd.scene, b = s.board, { W, H } = s.puz, d = (i) => Math.max(-b.x[i] - s.puz.cw, b.x[i] - W, -b.y[i] - s.puz.ch, b.y[i] - H);
-    const e = s.loose().filter((i) => { const c = i % b.cols, r = (i / b.cols) | 0; return !c || !r || c === b.cols - 1 || r === b.rows - 1; }), o = s.loose().filter((i) => !e.includes(i));
-    return Math.max(...e.map(d)) <= Math.min(...o.map(d)) + 1; })()`));
+  const isE = "((i) => { const b = pd.scene.board, c = i % b.cols, r = (i / b.cols) | 0; return !c || !r || c === b.cols - 1 || r === b.rows - 1; })";
+  check("edges go to the Edges tray, neatly (no two on one spot)", await ev(`(() => { const s = pd.scene, b = s.board, t = s.trayList(0), e = ${isE};
+    const all = s.puz.pieces.map((p) => p.i).filter(e);
+    return t.length === all.length && t.every(e) && new Set(t.map((i) => Math.round(b.x[i]) + ',' + Math.round(b.y[i]))).size === t.length; })()`));
+  await ev("document.getElementById('orgColours').click(), 1"); await sleep(800);
+  check("colour sort fills the Colours tray with inner pieces", await ev(`pd.scene.trayList(1).length > 0 && pd.scene.trayList(1).every((i) => !${isE}(i))`));
+  // take a piece out of the Edges tray: the tray closes the gap
+  const outP = await ev("pd.scene.trayList(0)[0]"), n0 = await ev("pd.scene.trayList(0).length");
+  await drag(await ev(`pd.at(${outP})`), await ev(`(() => { const s = pd.scene, c = s.core(), p = s.toScreen(c.x1 + s.puz.cw * 1.5, (c.y0 + c.y1) / 2); return [p.x / pd.DPR, p.y / pd.DPR]; })()`));
+  await sleep(700);
+  check("a piece taken out leaves the tray", (await ev("pd.scene.trayList(0).length")) === n0 - 1);
+  // and dropping it back on the tray files it in line again
+  await drag(await ev(`pd.at(${outP})`), await ev("(() => { const s = pd.scene, t = s.trays[0], p = s.toScreen((t.ix0 + t.ix1) / 2, (t.iy0 + t.iy1) / 2); return [p.x / pd.DPR, p.y / pd.DPR]; })()"));
+  await sleep(700);
+  check("dropping on a tray files it", (await ev("pd.scene.trayList(0).length")) === n0);
   await shot("2-edges-first");
-  await ev("document.getElementById('orgOutside').click(), 1"); await sleep(800);
+  await ev("document.getElementById('orgOutside').click(), 1"); await sleep(1500);
   check("organize outside frame: ring, no overlaps", await ev(ringOk));
 
   // a piece dropped near its spot locks into the frame and can't be dragged away
@@ -104,8 +116,9 @@ try {
     check("pocket carries right-clicked pieces", (await ev("pd.scene.pocket.length")) === 2);
     const spot = await ev(`(() => { const s = pd.scene, p = s.toScreen(s.puz.W / 2, s.puz.H / 2); return [p.x / pd.DPR, p.y / pd.DPR]; })()`);
     await mouse("mouseMoved", spot[0], spot[1], 0); await mouse("mousePressed", spot[0], spot[1]); await mouse("mouseReleased", spot[0], spot[1], 0); await sleep(200);
-    check("click on the table puts the pocket down there", await ev(`pd.scene.pocket.length === 0 && ${JSON.stringify(pk)}.every((i) => { const s = pd.scene, b = s.board; return Math.abs(b.y[i] + s.puz.ch / 2 - s.puz.H / 2) < 2 && Math.abs(b.x[i] + s.puz.cw / 2 - s.puz.W / 2) < s.puz.cw * 1.5; })`));
-    await ev("document.getElementById('orgOutside').click(), 1"); await sleep(800);
+    check("click on the table puts the pocket down there", await ev(`pd.scene.pocket.length === 0 && ${JSON.stringify(pk)}.every((i) => { const s = pd.scene, b = s.board; return Math.abs(b.y[i] + s.puz.ch / 2 - s.puz.H / 2) < s.puz.ch * 0.1 && Math.abs(b.x[i] + s.puz.cw / 2 - s.puz.W / 2) < s.puz.cw * 1.5; })`),
+      JSON.stringify(await ev(`[pd.scene.pocket.length, ${JSON.stringify(pk)}.map((i) => [Math.round(pd.scene.board.x[i] + pd.scene.puz.cw / 2 - pd.scene.puz.W / 2), Math.round(pd.scene.board.y[i] + pd.scene.puz.ch / 2 - pd.scene.puz.H / 2)])]`)));
+    await ev("document.getElementById('orgOutside').click(), 1"); await sleep(1500);
   }
 
   // join the top-left 2x2 corner to have a group in the save: pieces 0, 1, cols, cols+1

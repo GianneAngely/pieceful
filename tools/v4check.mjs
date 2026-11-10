@@ -60,9 +60,10 @@ try {
   await t.ev("document.getElementById('mystery').checked = false, 1");
 
   // keys can be changed: bind "Find centre" to G
-  await t.ev("document.querySelectorAll('#keyList dt button')[4].click(), 1");
+  const ki = await t.ev("Object.keys(pd.ui.keys).indexOf('centre')");
+  await t.ev(`document.querySelectorAll('#keyList dt button')[${ki}].click(), 1`);
   await t.send("Input.dispatchKeyEvent", { type: "keyDown", key: "g", text: "g" }); await t.send("Input.dispatchKeyEvent", { type: "keyUp", key: "g" });
-  check("a shortcut can be rebound", (await t.ev("pd.ui.keys.centre")) === "g" && (await t.ev("document.querySelectorAll('#keyList dt button')[4].textContent")) === "G");
+  check("a shortcut can be rebound", (await t.ev("pd.ui.keys.centre")) === "g" && (await t.ev(`document.querySelectorAll('#keyList dt button')[${ki}].textContent`)) === "G");
   await t.ev("document.getElementById('keysReset').click(), 1");
   // settings: confetti off, shadows off
   await t.ev("document.getElementById('shadowsOn').click(), 1");
