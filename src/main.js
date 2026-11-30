@@ -224,6 +224,7 @@ class Desk extends Phaser.Scene {
   preload() { if (!this.textures.exists("frame")) this.load.image("frame", "assets/art/frame.webp"); }
 
   init(data) {
+    this.building = true;   // until create() has laid out the new board, nothing may be saved (it would mix old and new)
     this.saved = data.save ?? null;
     this.item = data.item; this.picture = data.picture;
     this.count = this.saved?.count ?? data.count ?? Number(params.get("n") ?? 48);
@@ -328,6 +329,7 @@ class Desk extends Phaser.Scene {
     this.forceGlow = false;
     ui.newPuzzle(this);
     this.updateGlow();
+    this.building = false;
     if (!this.saved) this.saveSoon();
     if (this.announce) setTimeout(() => coop.puzzleChanged(), 200);   // a new puzzle at a shared table: everyone gets it
   }
@@ -965,6 +967,7 @@ class Desk extends Phaser.Scene {
   }
   elapsed() { return this.clock.base + (this.clock.since ? performance.now() - this.clock.since : 0); }
   pause(hidden) {
+    if (!this.clock || this.building) return;
     if (hidden && this.clock.since) { this.clock.base = this.elapsed(); this.clock.since = 0; this.saveNow(); }
     if (!hidden && this.started && !this.finished && !this.clock.since) this.clock.since = performance.now();
   }
@@ -1043,7 +1046,7 @@ class Desk extends Phaser.Scene {
   // on boot the newer of the two wins, so a reload right after a move keeps it
   saveNow() {
     clearTimeout(this.saveTimer); this.saveTimer = null;
-    if (this.replaying) return;
+    if (this.replaying || this.building || !this.clock) return;   // (a scene that is still being built has nothing to save yet)
     this.labelTrays();
     pref("clock", JSON.stringify({ seed: this.seed, ms: Math.round(this.elapsed()) }));
     const snap = this.snapshot();
@@ -1888,7 +1891,7 @@ function initRail() {
     <path d="M12 18h34l-3 31a6 6 0 0 1-6 5H21a6 6 0 0 1-6-5z" class="outline"/><path d="M46 24h3a6 6 0 0 1 0 12h-4.2" class="outline"/></svg><span class="prog-n"></span>`);
   cup.title = "Pieces in the frame"; cup.setAttribute("role", "img");
   if (PHONE) {
-    dock("a-bar", "bottom", btn("quickTidy"), btn("quickEdges"), cup, btn("previewBtn"), btn("moreBtn"));
+    dock("a-bar", "bottom", btn("quickTidy"), btn("quickEdges"), cup, btn("previewBtn"), btn("moreBtn")).dataset.band = "top";   // the cup rises out of the bar on purpose
     const m = mk("div", "menu more"); m.id = "moreSheet"; m.hidden = true;
     const sec = (title, ids) => { m.append(mk("h4", "", title)); for (const id of ids) { const b = btn(id); b.classList.add("item"); m.append(b); } };
     sec("Sort", ["quickColours", "organizeBtn"]); sec("View", ["deskBtn", "fullBtn"]); sec("Puzzle", ["togetherBtn", "new", "galleryBtn", "settingsBtn"]);

@@ -9,7 +9,8 @@
 <style>
   /* Pieceful look: cream stationery, warm brown ink outlines, Fredoka, pastel table. Layout follows tanggle.io:
      plain table, outlined frame, one floating toolbar at the top centre, progress top right. */
-  :root { --z: 1; --vw: calc(100vw / var(--z)); --vh: calc(100vh / var(--z)); }   /* inside text-size zoomed UI, viewport sizes stay the real viewport */
+  :root { --s1: 4px; --s2: 8px; --s3: 16px; --s4: 24px; --s5: 32px;   /* the one spacing scale: panels and gaps use only these */
+    --z: 1; --vw: calc(100vw / var(--z)); --vh: calc(100vh / var(--z)); }   /* inside text-size zoomed UI, viewport sizes stay the real viewport */
   html[data-size="s"] { --z: .9; } html[data-size="l"] { --z: 1.15; }
   :root { --ink: #7a4a2e; --ink2: #5a3420; --cream: #fff8ee; --paper: #fffdf8; --pink: #ff9db4; --butter: #ffe08a; --edge: rgba(122,74,46,.35); --muted: #8a5a3a; }
   html, body { margin: 0; height: 100%; overflow: hidden; background: #e6dcf0; font-family: "Fredoka", system-ui, sans-serif; color: var(--ink);
@@ -51,7 +52,7 @@
   .dark-desk .hud { color: var(--cream); -webkit-text-stroke-color: #2a1c20; text-shadow: none; }
 
   /* ---- dropdown menus under the toolbar ---- */
-  .menu { position: fixed; z-index: 5; background: var(--cream); border: 2.5px solid var(--ink); border-radius: 16px; padding: 8px;
+  .menu { position: fixed; z-index: 5; background: var(--cream); border: 2.5px solid var(--ink); border-radius: 16px; padding: var(--s2);
     box-shadow: 0 5px 0 rgba(122,74,46,.22), 0 16px 36px rgba(50,25,8,.3); }
   .menu .item { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 6px 10px; border: 0; border-radius: 10px; background: transparent; text-align: left; font-size: 15px; }
   .menu .item:hover { background: #fff; }
@@ -78,7 +79,7 @@
   .modal { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(820px, calc(var(--vw) - 20px)); max-height: calc(var(--vh) - 20px);
     background: var(--cream); border-radius: 22px; border: 3px solid var(--ink); box-shadow: 0 7px 0 rgba(122,74,46,.22), 0 24px 60px rgba(50,25,8,.45);
     display: flex; flex-direction: column; overflow: hidden; z-index: 6; box-sizing: border-box; }
-  .modal .head { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 12px 14px 10px 18px; }
+  .modal .head { display: flex; gap: var(--s2); align-items: center; justify-content: space-between; padding: var(--s3); }
   .modal h2 { margin: 0; font-size: 22px; font-weight: 700; }
   .x { width: 38px; height: 38px; padding: 0; border-radius: 50%; display: grid; place-items: center; border: 2.5px solid var(--ink); background: var(--paper); box-shadow: 0 2px 0 var(--edge); }
   .x svg { width: 18px; height: 18px; stroke-width: 2.6; }
@@ -110,7 +111,8 @@
   .tile small.lockline { display: grid; gap: 4px; color: var(--ink2); font-weight: 600; font-size: 13px; }
   .lockline i { display: block; height: 7px; border-radius: 99px; background: #f1dfc8; border: 1.5px solid var(--ink); overflow: hidden; }
   .lockline b { display: block; height: 100%; background: var(--pink); min-width: 4px; }
-  .foot { display: flex; gap: 10px; align-items: center; padding: 12px 16px; border-top: 2px dashed #e7d3b8; flex-wrap: wrap; }
+  .foot { display: flex; gap: var(--s2) var(--s3); align-items: center; padding: var(--s3); border-top: 2px dashed #e7d3b8; flex-wrap: wrap; }
+  #pickStep1 > .foot { justify-content: center; }
   .foot .go { margin-left: auto; }
   #pickStep2 { display: flex; flex-direction: column; min-height: 0; flex: 1; overflow-y: auto; }
   .opts { display: grid; gap: 12px; padding: 4px 18px 14px; justify-items: center; }
@@ -139,10 +141,10 @@
 
   /* settings: tabs like tanggle's (Sound / Controls / Accessibility / About) */
   #settings { width: min(560px, calc(var(--vw) - 20px)); }
-  .tabs { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 14px; border-bottom: 2px dashed #e7d3b8; }
+  .tabs { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s1); padding: 0 var(--s3); border-bottom: 2px dashed #e7d3b8; }
   .tabs button { border: 0; background: none; padding: 8px 12px 9px; font-size: 15px; border-bottom: 3px solid transparent; white-space: nowrap; }
   .tabs button.on { border-bottom-color: var(--pink); color: var(--ink2); }
-  .panelbody { overflow-y: auto; padding: 14px 18px 18px; display: grid; gap: 12px; align-content: start; }
+  .panelbody { overflow-y: auto; padding: var(--s3); display: grid; gap: var(--s3); align-content: start; }
   .panelbody b.sub { font-size: 16px; }
   .tracks { display: flex; gap: 6px; flex-wrap: wrap; }
   .player { display: grid; grid-template-columns: 64px 1fr auto; grid-template-areas: "c m e" "b b b" "k k k"; column-gap: 12px; row-gap: 8px; align-items: center;
@@ -183,6 +185,7 @@
   .keys dd { margin: 0; }
   #creditsList { line-height: 1.5; }
   #creditsList h3 { margin: 6px 0 2px; font-size: 16px; }
+  #creditsList h3:first-child { margin-top: 0; }
   #creditsList p { margin: 0 0 4px; }
   #creditsList a { color: #b83d62; }
 
@@ -215,13 +218,13 @@
     background: var(--cream); border: 3px solid var(--ink); border-radius: 20px; box-shadow: 0 6px 0 rgba(122,74,46,.22), 0 18px 40px rgba(50,25,8,.35); }
   #done .x { position: absolute; right: 10px; top: 10px; width: 32px; height: 32px; }
   #done h2 { margin: 14px 48px 8px; text-align: center; font-size: 25px; color: #c2476a; -webkit-text-stroke: 1px var(--ink); }
-  .stats { list-style: none; margin: 0; padding: 0 18px; display: grid; gap: 8px; }
-  .stats li { display: flex; gap: 12px; align-items: center; font-size: 15px; padding-left: 10px; border-left: 2.5px solid rgba(122,74,46,.25); }
+  .stats { list-style: none; margin: 0 auto; padding: 0 var(--s3); display: grid; gap: var(--s2); width: fit-content; max-width: 100%; box-sizing: border-box; }
+  .stats li { display: flex; gap: 12px; align-items: center; font-size: 15px; padding: 0 12.5px 0 10px; border-left: 2.5px solid rgba(122,74,46,.25); }
   .stats li svg { width: 26px; height: 26px; flex: none; color: #c2476a; }
   .stats li b { color: var(--ink2); }
   #done .row { display: flex; justify-content: center; gap: 10px; padding: 12px 18px 4px; flex-wrap: wrap; }
   #replayBtn { background: var(--butter); }
-  #done .foot { margin-top: 8px; padding: 8px 14px 10px 18px; background: #f7ead8; border-top: 2.5px solid var(--ink); justify-content: space-between; border-radius: 0 0 17px 17px; }
+  #done .foot { margin-top: var(--s2); padding: var(--s2) var(--s3); background: #f7ead8; border-top: 2.5px solid var(--ink); justify-content: space-between; border-radius: 0 0 17px 17px; }
   #doneText { font-size: 14px; font-weight: 600; margin: 0; }
   #doneGame { margin: 0; }
   #doneGame .game { margin: 0; font-size: 14px; }
@@ -280,7 +283,7 @@
     .chips { padding: 0 12px 10px; gap: 6px; }
     .chip { font-size: 14px; padding: 4px 11px; }
     .steps { padding-bottom: 8px; }
-    .foot { padding: 10px 12px; }
+    .foot { padding: var(--s3); }
   }
 
   /* ---- home: animated logo, one big Play, the week of daily stamps, small round shortcuts ---- */
@@ -296,11 +299,12 @@
   #logo.settle .lt { animation: snapin .32s ease-out both; animation-delay: calc(var(--k) * 40ms); }
   @keyframes snapin { 0% { transform: scale(1); } 45% { transform: scale(1.12) translateY(-3px); } 100% { transform: none; } }
   .playrow { display: flex; flex-direction: column; align-items: center; gap: 10px; margin: 6px 0 8px; }
-  .play { display: grid; grid-template-columns: auto 1fr; column-gap: 14px; align-items: center; text-align: left; min-width: min(360px, 86vw); padding: 14px 26px 14px 16px;
+  .play { display: flex; justify-content: center; gap: var(--s3); align-items: center; text-align: left; min-width: min(360px, 86vw); padding: var(--s3) var(--s4);
     border: 3px solid var(--ink); border-radius: 26px; background: var(--pink); box-shadow: 0 6px 0 var(--edge), 0 14px 30px rgba(50,25,8,.16); transition: transform .12s ease, box-shadow .12s ease; }
   .play:hover { transform: translateY(-2px); box-shadow: 0 8px 0 var(--edge), 0 18px 34px rgba(50,25,8,.2); }
   .play:active { transform: translateY(3px); box-shadow: 0 2px 0 var(--edge); }
-  .play .ai { grid-row: span 2; width: 58px; height: 58px; border-radius: 50%; display: grid; place-items: center; border: 2.5px solid var(--ink); background: var(--cream); }
+  .play .tx { display: grid; min-width: 0; }
+  .play .ai { flex: none; width: 58px; height: 58px; border-radius: 50%; display: grid; place-items: center; border: 2.5px solid var(--ink); background: var(--cream); }
   .play .ai svg { width: 30px; height: 30px; fill: #c2476a; stroke: var(--ink); }
   .play { max-width: calc(var(--vw) - 24px); box-sizing: border-box; }
   .play small { overflow-wrap: anywhere; }
@@ -321,7 +325,7 @@
   .hb:hover { background: #fff; transform: translateY(-1px); }
   .hb.off { opacity: .6; }
   @media (max-width: 600px) { .hb { width: auto; min-width: 60px; font-size: 12px; padding: 6px 7px 5px; border-radius: 15px; white-space: nowrap; } .homebar { gap: 6px; } .play b { font-size: 24px; } .hero { padding-top: 22px; }
-    .play { min-width: 0; width: 100%; padding: 12px 16px 12px 12px; } .play .ai { width: 48px; height: 48px; } .week { gap: 3px; } .week .d { width: 36px; } .week .d i { width: 28px; height: 28px; } }
+    .play { min-width: 0; width: 100%; padding: var(--s3); } .play .ai { width: 48px; height: 48px; } .week { gap: 3px; } .week .d { width: 36px; } .week .d i { width: 28px; height: 28px; } }
   /* tiles: one height for every card (the lock note sits on the picture), a stamp on finished pictures */
   .tile .pic .locknote { position: absolute; left: 0; right: 0; bottom: 0; padding: 4px 6px 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: rgba(255,248,238,.94); border-top: 2px solid var(--ink); display: grid; gap: 3px; font-size: 12px; font-weight: 600; color: var(--ink2); }
   .tile .pic .locknote i { display: block; height: 6px; border-radius: 99px; background: #f1dfc8; border: 1.5px solid var(--ink); overflow: hidden; }
@@ -333,10 +337,10 @@
   /* ---- the café wall: striped wallpaper, framed puzzles on strings, a shelf with the café's things ---- */
   #gallery { width: min(980px, calc(var(--vw) - 20px)); height: min(760px, calc(var(--vh) - 20px)); z-index: 8; }
   .wallscroll { flex: 1; overflow-y: auto; background: repeating-linear-gradient(90deg, #f7e3e7 0 26px, #fbefe9 26px 52px); border-top: 2.5px solid var(--ink); }
-  .packs { display: flex; gap: 10px; padding: 14px 16px 6px; flex-wrap: wrap; }
-  .pack { flex: 1 1 200px; background: var(--paper); border: 2.5px solid var(--ink); border-radius: 16px; padding: 8px 12px 10px; box-shadow: 0 3px 0 var(--edge); }
+  .packs { display: flex; gap: var(--s3); padding: var(--s3); flex-wrap: wrap; align-items: flex-start; }
+  .pack { flex: 1 1 200px; background: var(--paper); border: 2.5px solid var(--ink); border-radius: 16px; padding: var(--s3); box-shadow: 0 3px 0 var(--edge); }
   .pack.locked { opacity: .7; }
-  .pack h4 { margin: 0 0 6px; display: flex; justify-content: space-between; font-size: 15px; color: var(--ink2); }
+  .pack h4 { margin: 0 0 var(--s2); display: flex; justify-content: space-between; font-size: 15px; color: var(--ink2); }
   .pack h4 small { color: var(--muted); font-weight: 600; }
   .pack .dots { display: flex; gap: 4px; flex-wrap: wrap; }
   .pack .dots img { width: 30px; height: 30px; object-fit: cover; border-radius: 50%; border: 2px solid var(--ink); }
@@ -566,7 +570,7 @@
 <div class="toast" id="toast" hidden role="status"></div>
 
 <!-- finish -->
-<div id="done" hidden role="dialog" aria-label="Puzzle complete">
+<div id="done" hidden role="dialog" aria-label="Puzzle complete" data-band="bottom">
   <button class="x" id="doneClose" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
   <h2>Puzzle complete!</h2>
   <ul class="stats" id="doneStats"></ul>
@@ -584,7 +588,7 @@
     <div class="hero" id="pickHero" hidden>
       <div class="brand"><h1 id="logo" aria-label="Pieceful"></h1><p>a cozy jigsaw café</p></div>
       <div class="playrow">
-        <button class="play" id="playBtn"><span class="ai"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10-6.5z"/></svg></span><b id="playTitle">Play</b><small id="playSub"></small></button>
+        <button class="play" id="playBtn"><span class="ai"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10-6.5z"/></svg></span><span class="tx"><b id="playTitle">Play</b><small id="playSub"></small></span></button>
         <button class="pill" id="dailyBtn" hidden></button>
       </div>
       <div class="week" id="week" aria-label="This week"></div>
