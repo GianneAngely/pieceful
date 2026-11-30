@@ -185,11 +185,6 @@
   #creditsList a { color: #b83d62; }
 
   /* gallery of finished puzzles */
-  #galList { overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 16px; padding: 4px 16px 18px; align-content: start; }
-  #galList figure { margin: 0; background: var(--paper); padding: 8px 8px 10px; border-radius: 12px; border: 2px solid var(--ink); box-shadow: 0 3px 0 var(--edge); }
-  #galList img { width: 100%; display: block; border-radius: 6px; }
-  #galList figcaption { font-size: 14px; margin-top: 6px; line-height: 1.35; }
-  #galList p { margin: 8px 2px; }
   .game { display: inline-block; margin-top: 6px; font-size: 15px; color: #b83d62; font-weight: 600; }
   span.game { color: var(--muted); font-weight: 500; }
 
@@ -214,7 +209,7 @@
   #zoneGrid button[data-z="4"].on { background: var(--butter); }
 
   /* ---- finish card: overlaps the bottom of the picture, like tanggle's ---- */
-  #done { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); width: min(470px, calc(100vw - 20px)); box-sizing: border-box; z-index: 5;
+  #done { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); width: min(580px, calc(100vw - 20px)); box-sizing: border-box; z-index: 5;
     background: var(--cream); border: 3px solid var(--ink); border-radius: 20px; box-shadow: 0 6px 0 rgba(122,74,46,.22), 0 18px 40px rgba(50,25,8,.35); }
   #done .x { position: absolute; right: 10px; top: 10px; width: 32px; height: 32px; }
   #done h2 { margin: 14px 48px 8px; text-align: center; font-size: 25px; color: #c2476a; -webkit-text-stroke: 1px var(--ink); }
@@ -285,6 +280,117 @@
     .steps { padding-bottom: 8px; }
     .foot { padding: 10px 12px; }
   }
+
+  /* ---- home: animated logo, one big Play, the week of daily stamps, small round shortcuts ---- */
+  #picker.home > .head { display: none; }
+  #logo { display: flex; justify-content: center; gap: .02em; }
+  #logo .lt { display: inline-block; position: relative; padding: 0 .04em; border-radius: 12px; }
+  #logo .lt::before { content: ""; position: absolute; inset: 6% -3%; border-radius: 14px; background: var(--paper); border: 2.5px solid var(--ink); box-shadow: 0 4px 0 var(--edge);
+    z-index: -1; opacity: 0; transition: opacity .45s ease .15s; }
+  #logo .lt::after { content: ""; position: absolute; right: -14%; top: 40%; width: .22em; height: .22em; border-radius: 50%; background: var(--paper); border: 2.5px solid var(--ink); border-left-color: transparent; z-index: -1; opacity: 0; transition: opacity .45s ease .15s; }
+  #logo.cut .lt::before, #logo.cut .lt::after { opacity: 1; transition: none; }
+  #logo .lt { animation: flyin .7s cubic-bezier(.2,1.4,.4,1) both; animation-delay: calc(var(--k) * 70ms); }
+  @keyframes flyin { from { transform: translate(var(--dx), var(--dy)) rotate(var(--r)); opacity: 0; } 60% { opacity: 1; } to { transform: none; opacity: 1; } }
+  #logo.settle .lt { animation: snapin .32s ease-out both; animation-delay: calc(var(--k) * 40ms); }
+  @keyframes snapin { 0% { transform: scale(1); } 45% { transform: scale(1.12) translateY(-3px); } 100% { transform: none; } }
+  .playrow { display: flex; flex-direction: column; align-items: center; gap: 10px; margin: 6px 0 8px; }
+  .play { display: grid; grid-template-columns: auto 1fr; column-gap: 14px; align-items: center; text-align: left; min-width: min(360px, 86vw); padding: 14px 26px 14px 16px;
+    border: 3px solid var(--ink); border-radius: 26px; background: var(--pink); box-shadow: 0 6px 0 var(--edge), 0 14px 30px rgba(50,25,8,.16); transition: transform .12s ease, box-shadow .12s ease; }
+  .play:hover { transform: translateY(-2px); box-shadow: 0 8px 0 var(--edge), 0 18px 34px rgba(50,25,8,.2); }
+  .play:active { transform: translateY(3px); box-shadow: 0 2px 0 var(--edge); }
+  .play .ai { grid-row: span 2; width: 58px; height: 58px; border-radius: 50%; display: grid; place-items: center; border: 2.5px solid var(--ink); background: var(--cream); }
+  .play .ai svg { width: 30px; height: 30px; fill: #c2476a; stroke: var(--ink); }
+  .play b { font-size: 28px; color: var(--ink2); line-height: 1.1; }
+  .play small { font-size: 15px; color: var(--ink2); font-weight: 500; }
+  .week { display: flex; justify-content: center; align-items: center; gap: 6px; margin: 6px 0 4px; flex-wrap: wrap; }
+  .week .d { display: grid; justify-items: center; gap: 2px; font-size: 12px; font-weight: 600; color: var(--muted); width: 40px; }
+  .week .d i { width: 30px; height: 30px; border-radius: 50%; border: 2px dashed rgba(122,74,46,.4); display: grid; place-items: center; background: var(--paper); }
+  .week .d.got i { border: 2.5px solid var(--ink); background: var(--butter); }
+  .week .d.got i svg { width: 18px; height: 18px; color: #c2476a; stroke-width: 2.6; }
+  .week .d.today { color: var(--ink2); }
+  .week .d.today i { box-shadow: 0 0 0 3px var(--pink); }
+  .week .streak { margin-left: 10px; padding: 4px 12px; border-radius: 999px; background: #ffdfe8; border: 2px solid #f3b3c6; color: #a3304f; font-weight: 700; font-size: 14px; }
+  .homebar { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; margin: 10px 0 0; }
+  .hb { display: grid; justify-items: center; gap: 3px; width: 82px; padding: 8px 2px 6px; border: 2.5px solid var(--ink); border-radius: 18px; background: var(--paper); box-shadow: 0 3px 0 var(--edge); font-size: 13.5px; }
+  .hb svg { width: 26px; height: 26px; }
+  .hb:hover { background: #fff; transform: translateY(-1px); }
+  .hb.off { opacity: .6; }
+  @media (max-width: 600px) { .hb { width: 66px; font-size: 11.5px; padding: 6px 0 5px; border-radius: 15px; } .homebar { gap: 6px; } .play b { font-size: 24px; } .hero { padding-top: 22px; } }
+  /* tiles: one height for every card (the lock note sits on the picture), a stamp on finished pictures */
+  .tile .pic .locknote { position: absolute; left: 0; right: 0; bottom: 0; padding: 4px 6px 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: rgba(255,248,238,.94); border-top: 2px solid var(--ink); display: grid; gap: 3px; font-size: 12px; font-weight: 600; color: var(--ink2); }
+  .tile .pic .locknote i { display: block; height: 6px; border-radius: 99px; background: #f1dfc8; border: 1.5px solid var(--ink); overflow: hidden; }
+  .tile .pic .locknote b { display: block; height: 100%; background: var(--pink); min-width: 4px; }
+  .lockbadge { top: 40%; }
+  .stamp { position: absolute; right: 6px; top: 6px; width: 30px; height: 30px; border-radius: 50%; background: var(--butter); border: 2.5px solid var(--ink); display: grid; place-items: center; transform: rotate(-12deg); box-shadow: 0 2px 0 var(--edge); }
+  .stamp svg { width: 17px; height: 17px; color: #c2476a; stroke-width: 2.8; }
+  .chip small { font-weight: 500; color: var(--muted); margin-left: 4px; font-size: 12.5px; }
+  /* ---- the café wall: striped wallpaper, framed puzzles on strings, a shelf with the café's things ---- */
+  #gallery { width: min(980px, calc(100vw - 20px)); height: min(760px, calc(100vh - 20px)); z-index: 8; }
+  .wallscroll { flex: 1; overflow-y: auto; background: repeating-linear-gradient(90deg, #f7e3e7 0 26px, #fbefe9 26px 52px); border-top: 2.5px solid var(--ink); }
+  .packs { display: flex; gap: 10px; padding: 14px 16px 6px; flex-wrap: wrap; }
+  .pack { flex: 1 1 200px; background: var(--paper); border: 2.5px solid var(--ink); border-radius: 16px; padding: 8px 12px 10px; box-shadow: 0 3px 0 var(--edge); }
+  .pack.locked { opacity: .7; }
+  .pack h4 { margin: 0 0 6px; display: flex; justify-content: space-between; font-size: 15px; color: var(--ink2); }
+  .pack h4 small { color: var(--muted); font-weight: 600; }
+  .pack .dots { display: flex; gap: 4px; flex-wrap: wrap; }
+  .pack .dots img { width: 30px; height: 30px; object-fit: cover; border-radius: 50%; border: 2px solid var(--ink); filter: grayscale(1) opacity(.35); }
+  .pack .dots img.got { filter: none; box-shadow: 0 0 0 2px var(--butter); }
+  .wall { display: flex; flex-wrap: wrap; justify-content: center; gap: 34px 30px; padding: 30px 18px 10px; }
+  .wall figure { position: relative; margin: 0; width: 210px; transform: rotate(var(--r, 0deg)); transform-origin: 50% -26px; }
+  .wall figure::before { content: ""; position: absolute; left: 50%; top: -26px; width: 0; height: 0; }
+  .wall .string { position: absolute; left: 22%; right: 22%; top: -24px; height: 28px; border: 2px solid rgba(90,52,32,.7); border-bottom: 0; border-radius: 50% 50% 0 0 / 100% 100% 0 0; pointer-events: none; }
+  .wall .nail { position: absolute; left: 50%; top: -30px; width: 9px; height: 9px; margin-left: -4.5px; border-radius: 50%; background: #8a5a3a; border: 1.5px solid var(--ink2); }
+  .wall .framed { position: relative; aspect-ratio: 900 / 706; }
+  .wall .framed .ph { position: absolute; left: 11%; top: 14.5%; width: 78%; height: 71%; object-fit: cover; }
+  .wall .framed .fr { position: absolute; inset: 0; width: 100%; height: 100%; filter: drop-shadow(0 5px 6px rgba(60,30,15,.35)); }
+  .wall figcaption { margin: 4px auto 0; width: fit-content; max-width: 100%; padding: 3px 12px; font-size: 13.5px; line-height: 1.3; text-align: center; background: var(--paper); border: 2px solid rgba(122,74,46,.35); border-radius: 8px; transform: rotate(calc(var(--r, 0deg) * -1)); }
+  .wall figcaption small { display: block; color: var(--muted); font-size: 12px; }
+  .wall figure.new { animation: hang 1s cubic-bezier(.3,1.5,.5,1) both; }
+  @keyframes hang { 0% { transform: translateY(-60px) rotate(8deg); opacity: 0; } 60% { opacity: 1; } 100% { transform: rotate(var(--r, 0deg)); } }
+  .wall figure.empty .framed .ph { background: rgba(255,255,255,.5); }
+  .wall .emptynote { width: 100%; text-align: center; font-weight: 600; margin: -10px 0 0; }
+  .wall .game { font-size: 13px; }
+  .shelf { display: flex; justify-content: center; align-items: flex-end; gap: 4%; padding: 14px 20px 10px; margin: 10px 18px 18px; border-bottom: 12px solid #b98a5e; border-radius: 0 0 6px 6px; box-shadow: 0 6px 0 rgba(122,74,46,.35); }
+  .shelf img { height: 74px; width: auto; }
+  .shelf .cat { height: 92px; }
+  @media (max-width: 600px) { .wall figure { width: 150px; } .wall { gap: 30px 16px; } .shelf img { height: 52px; } .shelf .cat { height: 64px; } }
+  /* ---- finish card extras ---- */
+  .unlock { margin: 10px 18px 0; padding: 8px 10px; border-radius: 14px; background: #fff3e2; border: 2px dashed var(--ink); display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 14.5px; font-weight: 600; }
+  .unlock .thumbs { display: flex; gap: 4px; }
+  .unlock .thumbs img { width: 40px; height: 30px; object-fit: cover; border-radius: 5px; border: 2px solid var(--ink); }
+  .unlock .pill { margin-left: auto; padding: 4px 12px; font-size: 14px; }
+  #done .row .pill { padding: 6px 13px; }
+  #done h2 { animation: bounce .7s cubic-bezier(.3,1.6,.5,1) both .9s; }
+  @keyframes bounce { from { transform: scale(.4); opacity: 0; } to { transform: none; opacity: 1; } }
+  @media (max-width: 700px) { #done .stats li:nth-child(2), #done .stats li:nth-child(3) { display: none; } #done h2 { font-size: 22px; margin: 10px 44px 6px; } #done .row { padding-top: 8px; gap: 6px; } #done .row .pill { padding: 5px 11px; font-size: 14px; } }
+  /* ---- settings extras ---- */
+  .seg { display: flex; gap: 6px; flex-wrap: wrap; }
+  .seg button { border: 2.5px solid var(--ink); border-radius: 999px; padding: 5px 14px; background: var(--paper); box-shadow: 0 2px 0 var(--edge); }
+  .seg button.on { background: var(--butter); }
+  .note { margin: -4px 0 0; color: var(--muted); font-size: 14px; }
+  .pill.danger { background: #ffd9d9; color: #8e2134; border-color: #8e2134; }
+  #settings { z-index: 9; }
+  #resetAsk { z-index: 10; }
+  /* ---- loading, first-move coach, cup cheer ---- */
+  .loading { display: flex; align-items: center; gap: 14px; width: auto; padding: 14px 22px; z-index: 11; }
+  .loading p { margin: 0; font-weight: 600; }
+  .spin { width: 26px; height: 26px; border-radius: 50%; border: 4px solid #f1dfc8; border-top-color: var(--pink); animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  html.reduced .spin { animation: none !important; border-top-color: var(--pink); }
+  #coach { position: fixed; left: 0; top: 0; z-index: 3; pointer-events: none; width: 0; height: 0; }
+  #coach .hand { position: absolute; left: -6px; top: -4px; width: 46px; height: 46px; fill: var(--cream); stroke: var(--ink); stroke-width: 1.8; filter: drop-shadow(0 3px 3px rgba(50,25,8,.35)); }
+  #coach .ring { position: absolute; left: -22px; top: -22px; width: 44px; height: 44px; border-radius: 50%; border: 3px solid var(--pink); opacity: 0; }
+  #coach.press .ring { animation: ping .6s ease-out; }
+  @keyframes ping { from { transform: scale(.4); opacity: 1; } to { transform: scale(1.3); opacity: 0; } }
+  .nudge { animation: nudge 1.4s ease-in-out 3; border-radius: 14px; }
+  @keyframes nudge { 0%, 100% { box-shadow: 0 0 0 0 rgba(255,157,180,0); background: transparent; } 50% { box-shadow: 0 0 0 5px rgba(255,157,180,.8); background: #ffe9ef; } }
+  .cup.cheer svg { animation: cheer .7s cubic-bezier(.3,1.6,.5,1); }
+  @keyframes cheer { 0% { transform: scale(1); } 40% { transform: scale(1.25) rotate(-6deg); } 100% { transform: none; } }
+  .no-trays #quickEdges, .no-trays #quickColours, .no-trays #orgEdges, .no-trays #orgColours { display: none !important; }
+  @media (pointer: coarse) { .menu .item kbd { display: none; } }
+  /* text size (Settings > Display) */
+  html[data-size="s"] :is(.modal, #done, .dock, .card, .hud, .toast) { zoom: .9; }
+  html[data-size="l"] :is(.modal, #done, .dock, .card, .hud, .toast) { zoom: 1.15; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -349,7 +455,7 @@
 <div class="modal" id="settings" hidden role="dialog" aria-label="Settings">
   <div class="head"><h2>Settings</h2><button class="x" id="settingsClose" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
   <div class="tabs" role="tablist">
-    <button data-tab="sound" class="on">Sound</button><button data-tab="controls">Controls</button><button data-tab="access">Accessibility</button><button data-tab="about">About</button>
+    <button data-tab="sound" class="on">Sound</button><button data-tab="puzzle">Puzzle</button><button data-tab="controls">Controls</button><button data-tab="access">Display</button><button data-tab="about">About</button>
   </div>
   <div class="panelbody" data-panel="sound">
     <b class="sub">Music</b>
@@ -371,6 +477,15 @@
     <label class="check"><input type="checkbox" id="sfxOn"> Sound effects</label>
     <label class="slider"><span>Effects volume <span id="sfxPct" class="pct"></span></span><input type="range" id="sfxVol" min="0" max="100" step="5"></label>
   </div>
+  <div class="panelbody" data-panel="puzzle" hidden>
+    <b class="sub">Table colour</b>
+    <div class="swatches" id="setSwatches"></div>
+    <b class="sub">Piece shape</b>
+    <div class="seg" id="styleSeg"><button data-v="classic">Classic</button><button data-v="round">Round</button></div>
+    <p class="note">New shape from the next puzzle.</p>
+    <label class="check"><input type="checkbox" id="easySnap"><span>Easy snap<small>Pieces join from a little further away.</small></span></label>
+    <label class="check"><input type="checkbox" id="hintOn2"><span>Faint picture in the box</span></label>
+  </div>
   <div class="panelbody" data-panel="controls" hidden>
     <label class="check"><input type="checkbox" id="toggleMode"><span>Tap to pick up, tap again to put down<small>No holding down: easier on your wrist.</small></span></label>
     <label class="check"><input type="checkbox" id="edgeMove"><span>Move on edge<small>The table slides along when you carry a piece to the edge of the screen.</small></span></label>
@@ -383,13 +498,21 @@
       <dt>Right-click</dt><dd>Pocket: carry up to 5 pieces with the cursor; click the table to put them down</dd></dl>
   </div>
   <div class="panelbody" data-panel="access" hidden>
+    <b class="sub">Language</b>
+    <div class="seg" id="langSeg"><button data-v="en">English</button><button data-v="id">Bahasa Indonesia</button></div>
+    <b class="sub">Text size</b>
+    <div class="seg" id="sizeSeg"><button data-v="s">Small</button><button data-v="m">Normal</button><button data-v="l">Large</button></div>
     <label class="check"><input type="checkbox" id="highlightOn"><span>Glow loose pieces near the end<small>Pieces not joined yet glow softly when the puzzle is almost done.</small></span></label>
     <label class="check"><input type="checkbox" id="reducedOn"><span>Reduce motion<small>No camera glides, sparkles or confetti.</small></span></label>
     <label class="check"><input type="checkbox" id="confettiOn"><span>Confetti<small>Paper poppers when a puzzle is done.</small></span></label>
     <label class="check"><input type="checkbox" id="shadowsOn"><span>Piece shadows</span></label>
     <label class="check"><input type="checkbox" id="timerToggle"><span>Show the timer</span></label>
   </div>
-  <div class="panelbody" data-panel="about" hidden><div id="creditsList"></div></div>
+  <div class="panelbody" data-panel="about" hidden><div id="creditsList"></div>
+    <b class="sub">Progress</b>
+    <p class="note" id="lifeLine"></p>
+    <div><button class="pill danger" id="resetBtn">Reset progress</button></div>
+  </div>
 </div>
 
 <!-- preview window -->
@@ -433,7 +556,8 @@
   <button class="x" id="doneClose" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
   <h2>Puzzle complete!</h2>
   <ul class="stats" id="doneStats"></ul>
-  <div class="row"><button class="pill" id="replayBtn">Watch time-lapse</button><button class="pill go" id="again">New puzzle</button></div>
+  <div class="unlock" id="doneUnlock" hidden></div>
+  <div class="row"><button class="pill" id="replayBtn">Watch time-lapse</button><button class="pill" id="wallBtn">Hang it on the wall</button><button class="pill go" id="nextBtn">Next picture</button><button class="pill" id="again">Home</button></div>
   <div class="foot"><div><p id="doneText"></p><p id="doneGame"></p></div><button class="pill" id="downloadBtn" title="Save the picture" aria-label="Save the picture"><svg viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/></svg></button></div>
 </div>
 
@@ -444,11 +568,18 @@
   <div id="pickStep1">
     <!-- home: shown when the game opens -->
     <div class="hero" id="pickHero" hidden>
-      <div class="brand"><h1>Pieceful</h1><p>a cozy jigsaw café</p></div>
-      <div class="acts">
-        <button class="act" id="heroContinue" hidden><span class="ai"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10-6.5z"/></svg></span><b>Continue</b><small id="heroContinueText"></small></button>
-        <button class="act upl" id="heroUpload"><span class="ai"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M4 16l4.5-4.5 3.5 3.5 2.5-2.5L19 17"/><path d="M15.5 3v5M13 5.5l2.5-2.5 2.5 2.5"/></svg></span><b>Upload your own picture</b><small>A photo or drawing. It stays on this device.</small></button>
-        <button class="act tog" id="heroTogether"><span class="ai"><svg viewBox="0 0 24 24"><path d="M4 9h8v6a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3zM12 10.5h1.2a1.8 1.8 0 0 1 0 3.6H12M13 13h7v4a3 3 0 0 1-3 3h-1"/><path d="M7 4.5c-.6 1 .6 1.5 0 2.5M10 4.5c-.6 1 .6 1.5 0 2.5"/></svg></span><b>Play together</b><small>Invite friends with a code, or join a public table.</small></button>
+      <div class="brand"><h1 id="logo" aria-label="Pieceful"></h1><p>a cozy jigsaw café</p></div>
+      <div class="playrow">
+        <button class="play" id="playBtn"><span class="ai"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10-6.5z"/></svg></span><b id="playTitle">Play</b><small id="playSub"></small></button>
+        <button class="pill" id="dailyBtn" hidden></button>
+      </div>
+      <div class="week" id="week" aria-label="This week"></div>
+      <div class="homebar">
+        <button class="hb" id="homeWall"><svg viewBox="0 0 24 24"><rect x="5" y="6" width="14" height="12" rx="1.5"/><path d="M12 6 9.5 3h5zM8 15l2.5-3 2 2 1.5-1.5L16 15"/></svg><span>Café wall</span></button>
+        <button class="hb" id="homeSettings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/></svg><span>Settings</span></button>
+        <button class="hb" id="homeMusic"><svg viewBox="0 0 24 24"><path d="M9 17.5V6l10-2v11.5"/><circle cx="6.5" cy="17.5" r="2.5"/><circle cx="16.5" cy="15.5" r="2.5"/></svg><span id="homeMusicLbl">Music</span></button>
+        <button class="hb" id="heroUpload"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M4 16l4.5-4.5 3.5 3.5 2.5-2.5L19 17"/></svg><span>Your photo</span></button>
+        <button class="hb" id="heroTogether"><svg viewBox="0 0 24 24"><path d="M4 9h8v6a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3zM12 10.5h1.2a1.8 1.8 0 0 1 0 3.6H12M13 13h7v4a3 3 0 0 1-3 3h-1"/></svg><span>Together</span></button>
       </div>
       <h3 class="pick-h">Or pick a picture</h3>
     </div>
@@ -473,10 +604,21 @@
   </div>
 </div>
 
-<div class="modal" id="gallery" hidden role="dialog" aria-label="Gallery">
-  <div class="head"><h2>Gallery</h2><button class="x" id="galClose" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
-  <div id="galList"></div>
+<div class="modal" id="gallery" hidden role="dialog" aria-label="Café wall">
+  <div class="head"><h2>Café wall</h2><button class="x" id="galClose" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+  <div class="wallscroll">
+    <div class="packs" id="packList"></div>
+    <div class="wall" id="galList"></div>
+    <div class="shelf" aria-hidden="true"><img src="assets/art/plant.webp" alt=""><img src="assets/art/mug.webp" alt=""><img src="assets/art/cat.webp" alt="" class="cat"><img src="assets/art/cake.webp" alt=""></div>
+  </div>
 </div>
+
+<div class="card" id="resetAsk" hidden role="alertdialog">
+  <p><b>Reset all progress?</b><br>Your café wall, streak, saved puzzle, photos and settings are deleted from this device. This cannot be undone.</p>
+  <button class="pill danger" id="resetYes">Delete everything</button> <button class="pill" id="resetNo">Cancel</button>
+</div>
+<div class="card loading" id="loading" hidden role="status"><span class="spin" aria-hidden="true"></span><p>Cutting pieces…</p></div>
+<div id="coach" hidden aria-hidden="true"><span class="ring"></span><svg class="hand" viewBox="0 0 32 32"><path d="M12 17V6.5a2 2 0 0 1 4 0V14l7.2 1.6a3 3 0 0 1 2.3 3.4l-1.1 6.2a4 4 0 0 1-3.9 3.3h-5.6a4 4 0 0 1-3.2-1.6L6.6 20.7a2 2 0 0 1 3-2.6z"/></svg></div>
 
 <div class="card" id="warn" hidden>
   <p><b id="warnN"></b> pieces are very tiny on a phone. Play anyway?</p>
