@@ -6,8 +6,8 @@ cd "$(dirname "$0")/.."
 rm -rf dist && mkdir -p dist itch
 cp -R index.html src lib packs assets dist/
 find dist -name .DS_Store -delete
-# Flow sprites the game does not use: the table is plain since the tanggle-style layout (9 Nov 2026)
-find dist/assets/art -type f ! -name desk-wood.jpg -delete   # only the wood table texture is used
+# Flow art the game does not use is left out: the wood table texture, the finish/wall frame and the café wall shelf things stay
+find dist/assets/art -type f ! -name desk-wood.jpg ! -name frame.webp ! -name plant.webp ! -name mug.webp ! -name cat.webp ! -name cake.webp -delete
 rm -f itch/pieceful-web.zip
 (cd dist && zip -qr -X ../itch/pieceful-web.zip .)
 bytes=$(wc -c < itch/pieceful-web.zip | tr -d ' ')

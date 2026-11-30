@@ -300,6 +300,9 @@
   .play:active { transform: translateY(3px); box-shadow: 0 2px 0 var(--edge); }
   .play .ai { grid-row: span 2; width: 58px; height: 58px; border-radius: 50%; display: grid; place-items: center; border: 2.5px solid var(--ink); background: var(--cream); }
   .play .ai svg { width: 30px; height: 30px; fill: #c2476a; stroke: var(--ink); }
+  .play { max-width: calc(100vw - 24px); box-sizing: border-box; }
+  .play small { overflow-wrap: anywhere; }
+  @media (max-width: 600px) { .tabs { padding: 0 8px; gap: 0; } .tabs button { padding: 8px 8px 9px; font-size: 14.5px; } }
   .play b { font-size: 28px; color: var(--ink2); line-height: 1.1; }
   .play small { font-size: 15px; color: var(--ink2); font-weight: 500; }
   .week { display: flex; justify-content: center; align-items: center; gap: 6px; margin: 6px 0 4px; flex-wrap: wrap; }

@@ -44,19 +44,19 @@ function makePuzzle(count, seed, img, style) {
   shadow.width = Math.ceil(atlas.width / 2); shadow.height = Math.ceil(atlas.height / 2);
   const sg = shadow.getContext("2d"), FAR = 20000;
   sg.shadowColor = "rgba(45,25,10,1)"; sg.shadowBlur = Math.max(2, s * 0.06); sg.shadowOffsetX = FAR;
-  const d = Math.min(9, Math.max(1.5, s * 0.04));   // bevel depth: a thick cardboard emboss
+  const d = Math.min(8, Math.max(1.5, s * 0.034));   // bevel depth: a thick cardboard emboss
   g.lineJoin = "round";
   for (const p of puz.pieces) {
     const ax = (p.i % pack.per) * sw, ay = Math.floor(p.i / pack.per) * sh, ox = p.x - puz.pad, oy = p.y - puz.pad;
     const path = new Path2D(); trace(path, p.outline, ox, oy);
     g.save(); g.translate(ax, ay);
     g.save(); g.clip(path); g.drawImage(img, -ox, -oy);
-    for (const [k, w, a] of [[1, 4, 0.12], [1, 2, 0.4]]) {
+    for (const [k, w, a] of [[1, 4, 0.08], [1, 2, 0.3]]) {
       g.save(); g.translate(d * k, d * k); g.lineWidth = d * w; g.strokeStyle = `rgba(255,255,255,${a + 0.05})`; g.stroke(path); g.restore();
       g.save(); g.translate(-d * k, -d * k); g.lineWidth = d * w; g.strokeStyle = `rgba(70,40,15,${a})`; g.stroke(path); g.restore();
     }
     // crisp cut line, inside the clip: only its inner half is drawn, so it never lands on a neighbour
-    g.lineWidth = Math.max(2, s * 0.024); g.strokeStyle = "rgba(80,50,25,0.42)"; g.stroke(path);
+    g.lineWidth = Math.max(2, s * 0.02); g.strokeStyle = "rgba(80,50,25,0.4)"; g.stroke(path);
     g.restore();
     g.restore();
     sg.setTransform(0.5, 0, 0, 0.5, ax / 2 - FAR, ay / 2);   // drawn far left; only its shadow lands in the slot

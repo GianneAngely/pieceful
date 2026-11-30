@@ -46,7 +46,7 @@ export const ID = {
   "Puzzle will be": "Puzzle jadi", "quality": "kualitas", "excellent": "sangat bagus", "good": "bagus", "okay": "lumayan", "low": "rendah", "Drag the box or its handles to crop the picture.": "Geser kotak atau sudutnya untuk memotong gambar.",
   "A big one: take your time.": "Yang besar: santai aja.", "Very tiny pieces on a phone.": "Keping sangat kecil di HP.",
   "No loose edge pieces left.": "Tidak ada keping tepi yang lepas.", "No loose pieces to sort.": "Tidak ada keping lepas untuk diurutkan.", "The Colours tray is full.": "Tray Warna sudah penuh.",
-  "Pastel café": "Kafe pastel", "Cake counter": "Etalase kue", "Cat barista": "Kucing barista", "Rainy window": "Jendela hujan", "Bakery shelf": "Rak roti",
+  "Pastel café": "Kafe pastel", "Puzzle on the desk": "Puzzle di meja", "Sunny study desk": "Meja belajar cerah", "Craft desk": "Meja kerajinan", "Book stack cat": "Kucing di tumpukan buku", "Sewing corner": "Pojok jahit", "Trinket shelf": "Rak pernak-pernik", "Cake counter": "Etalase kue", "Cat barista": "Kucing barista", "Rainy window": "Jendela hujan", "Bakery shelf": "Rak roti",
   "Café terrace": "Teras kafe", "Pancake breakfast": "Sarapan panekuk", "Night café": "Kafe malam",
 };
 let lang = "en";
