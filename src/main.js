@@ -9,7 +9,7 @@ import { audio, renderPreview, TRACKS } from "./audio.js";
 import { boxSize, drawBox, drawLid, LID } from "./box.js";
 import { coop } from "./coop.js";
 
-const DPR = Math.min(window.devicePixelRatio || 1, 2);
+const DPR = Math.min(window.devicePixelRatio || 1, 3);   // 3x phones get a sharp canvas too
 const TOUCH = matchMedia("(pointer: coarse)").matches;
 const MIN_N = 12, MAX_N = 1000, PHONE_MAX = 200;
 const OS_REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -21,33 +21,42 @@ const DEFAULT_REF = "pack/cafe/storefront";
 const R1 = (v) => Math.round(v * 10) / 10;   // time-lapse positions, 0.1 px
 const clampN = (n) => Math.max(MIN_N, Math.min(MAX_N, Math.round(Number(n) || 48)));
 
-function makePuzzle(count, seed, img) {
+function makePuzzle(count, seed, img, style) {
   const W = img.width, H = img.height, L = Math.max(W, H);
   const { cols, rows } = gridFor(count, W, H);
-  const puz = cut(W, H, cols, rows, seed);
+  const puz = cut(W, H, cols, rows, seed, style);
   const s = Math.min(puz.cw, puz.ch);
   const sw = Math.ceil(puz.cw + puz.pad * 2), sh = Math.ceil(puz.ch + puz.pad * 2);
+  // pieces are packed into a power-of-two atlas so the GPU can mipmap it: small pieces stay smooth when zoomed out
+  const n = puz.pieces.length, pot = (v) => 2 ** Math.ceil(Math.log2(Math.max(1, v)));
+  let pack = null;
+  for (let Wp = pot(sw); Wp <= 4096; Wp *= 2) {
+    const per = Math.floor(Wp / sw), Hp = pot(Math.ceil(n / per) * sh);
+    if (Hp <= 4096 && (!pack || Wp * Hp < pack.Wp * pack.Hp)) pack = { Wp, Hp, per };
+  }
+  pack ??= { Wp: cols * sw, Hp: rows * sh, per: cols };
   const atlas = document.createElement("canvas");
-  atlas.width = cols * sw; atlas.height = rows * sh;
+  atlas.width = pack.Wp; atlas.height = pack.Hp;
   const g = atlas.getContext("2d");
   // soft drop shadows at half resolution (a quarter of the memory); sprites draw them at 2x
   const shadow = document.createElement("canvas");
   shadow.width = Math.ceil(atlas.width / 2); shadow.height = Math.ceil(atlas.height / 2);
   const sg = shadow.getContext("2d"), FAR = 20000;
-  sg.shadowColor = "rgba(45,25,10,1)"; sg.shadowBlur = Math.max(2, s * 0.05); sg.shadowOffsetX = FAR;
-  const d = Math.min(6, Math.max(1, s * 0.025));   // bevel depth: thin cardboard emboss, capped so big pieces stay crisp
+  sg.shadowColor = "rgba(45,25,10,1)"; sg.shadowBlur = Math.max(2, s * 0.06); sg.shadowOffsetX = FAR;
+  const d = Math.min(9, Math.max(1.5, s * 0.04));   // bevel depth: a thick cardboard emboss
   g.lineJoin = "round";
   for (const p of puz.pieces) {
-    const ax = p.col * sw, ay = p.row * sh, ox = p.x - puz.pad, oy = p.y - puz.pad;
+    const ax = (p.i % pack.per) * sw, ay = Math.floor(p.i / pack.per) * sh, ox = p.x - puz.pad, oy = p.y - puz.pad;
     const path = new Path2D(); trace(path, p.outline, ox, oy);
     g.save(); g.translate(ax, ay);
     g.save(); g.clip(path); g.drawImage(img, -ox, -oy);
-    for (const [k, w, a] of [[1, 4, 0.1], [1, 2, 0.36]]) {
+    for (const [k, w, a] of [[1, 4, 0.12], [1, 2, 0.4]]) {
       g.save(); g.translate(d * k, d * k); g.lineWidth = d * w; g.strokeStyle = `rgba(255,255,255,${a + 0.05})`; g.stroke(path); g.restore();
       g.save(); g.translate(-d * k, -d * k); g.lineWidth = d * w; g.strokeStyle = `rgba(70,40,15,${a})`; g.stroke(path); g.restore();
     }
+    // crisp cut line, inside the clip: only its inner half is drawn, so it never lands on a neighbour
+    g.lineWidth = Math.max(2, s * 0.024); g.strokeStyle = "rgba(80,50,25,0.42)"; g.stroke(path);
     g.restore();
-    g.lineWidth = Math.max(1, s * 0.012); g.strokeStyle = "rgba(80,50,25,0.45)"; g.stroke(path);   // crisp cut line
     g.restore();
     sg.setTransform(0.5, 0, 0, 0.5, ax / 2 - FAR, ay / 2);   // drawn far left; only its shadow lands in the slot
     sg.fill(path);
@@ -127,10 +136,12 @@ function zoneSlots(puz, zones, n) {
   return out.slice(0, n).map((q) => [q.x, q.y]);
 }
 // ---- sort trays beside the box (Edges, Colours, Extras): a column left of the box on wide screens, a row under it on tall ones ----
+const TRAY_MIN = 48;
 const TRAYS = [["Edges", 0.48], ["Colours", 0.32], ["Extras", 0.2]];
 const trayStep = ({ cw, ch, pad }) => ({ sx: cw + pad * 0.9, sy: ch + pad * 0.9 });
 const trayRim = (w, h) => Math.round(Math.max(w, h) * 0.05);
 function trayRects(puz, portrait) {
+  if (puz.pieces.length < TRAY_MIN) return [];   // small puzzles: no trays, the pieces and the box are the whole table
   const { W, H, cw, ch, pad, rim, peek, cols, rows } = puz, E = 2 * (cols + rows) - 4, { sx, sy } = trayStep(puz), g = pad * 0.9;
   const fit = (len, fixed) => {   // the free side: big enough for every edge piece at 80% spacing
     let v = Math.max(cw, ch) * 3;
@@ -140,17 +151,31 @@ function trayRects(puz, portrait) {
       if (Math.abs(need - v) < 1) break;
       v = need;
     }
-    return Math.max(len * 0.3, Math.min(len * (portrait ? 1.8 : 1.1), v));   // tall screens have room below the box
+    return Math.max(len * 0.3, Math.min(len * (portrait ? 1.8 : 0.75), v));   // tall screens have room below the box
+  };
+  // every tray holds at least one piece with room around it (a tray thinner than a piece is no use)
+  const sizes = (total, piece) => {
+    const min = piece * 1.3 + pad + 2 * trayRim(piece * 2, piece * 2), out = TRAYS.map(([, f]) => total * f);
+    for (let k = 1; k < out.length; k++) if (out[k] < min) { out[0] -= min - out[k]; out[k] = min; }
+    return out[0] >= min ? out : null;
   };
   const out = [];
   if (!portrait) {
-    const total = H + 2 * rim + peek - 2 * g, w = fit(W, total * TRAYS[0][1]), x1 = -rim - g * 1.6;   // as tall as the box and its lid
+    const total = H + 2 * rim + peek - 2 * g, hs = sizes(total, ch) ?? TRAYS.map(([, f]) => total * f), w = fit(W, hs[0]), x1 = -rim - g * 1.6;   // as tall as the box and its lid
     let y = -rim - peek;
-    for (const [name, f] of TRAYS) { const h = total * f; out.push({ name, x0: x1 - w, x1, y0: y, y1: y + h }); y += h + g; }
+    TRAYS.forEach(([name], k) => { out.push({ name, x0: x1 - w, x1, y0: y, y1: y + hs[k] }); y += hs[k] + g; });
   } else {
-    const total = W + 2 * rim - 2 * g, h = fit(H, total * TRAYS[0][1]), y0 = H + rim + g * 1.6;
-    let x = -rim;
-    for (const [name, f] of TRAYS) { const w = total * f; out.push({ name, x0: x, x1: x + w, y0, y1: y0 + h }); x += w + g; }
+    const total = W + 2 * rim - 2 * g, ws = sizes(total, cw), y0 = H + rim + g * 1.6;
+    if (ws) {
+      const h = fit(H, ws[0]);
+      let x = -rim;
+      TRAYS.forEach(([name], k) => { out.push({ name, x0: x, x1: x + ws[k], y0, y1: y0 + h }); x += ws[k] + g; });
+    } else {   // narrow phones: Edges gets the full width, Colours and Extras share a second row
+      const h = fit(H, W + 2 * rim), h2 = Math.max(ch * 1.3 + pad * 2 + 2 * trayRim(cw * 2, ch * 2), h * 0.6), half = (total + g) * 0.58;
+      out.push({ name: TRAYS[0][0], x0: -rim, x1: W + rim, y0, y1: y0 + h });
+      out.push({ name: TRAYS[1][0], x0: -rim, x1: -rim + half, y0: y0 + h + g * 1.4, y1: y0 + h + g * 1.4 + h2 });
+      out.push({ name: TRAYS[2][0], x0: -rim + half + g, x1: W + rim, y0: y0 + h + g * 1.4, y1: y0 + h + g * 1.4 + h2 });
+    }
   }
   for (const t of out) { const r = trayRim(t.x1 - t.x0, t.y1 - t.y0); Object.assign(t, { ix0: t.x0 + r, iy0: t.y0 + r, ix1: t.x1 - r, iy1: t.y1 - r }); }
   return out;
@@ -191,8 +216,11 @@ function around(puz, core, fn) {
 const shuffle = (a, r = Math.random) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const isEdge = (b, i) => { const c = i % b.cols, r = (i / b.cols) | 0; return c === 0 || r === 0 || c === b.cols - 1 || r === b.rows - 1; };
 
+// the Flow frame's opening (px in assets/art/frame.webp): where the finished picture sits; lap = how far the wood overlaps it
+const FRAME = { ix: 109, iy: 109, iw: 683, ih: 487, lap: 10 };
 class Desk extends Phaser.Scene {
   constructor() { super("desk"); }
+  preload() { if (!this.textures.exists("frame")) this.load.image("frame", "assets/art/frame.webp"); }
 
   init(data) {
     this.saved = data.save ?? null;
@@ -203,12 +231,14 @@ class Desk extends Phaser.Scene {
     this.hard = this.saved?.hard ?? data.hard ?? params.has("hard");
     this.mystery = this.saved?.mystery ?? data.mystery ?? false;
     this.crop = this.saved?.crop ?? data.crop ?? null;
+    this.daily = this.saved?.daily ?? data.daily ?? null;   // "YYYY-MM-DD" for the daily puzzle
+    this.style = this.saved?.style ?? data.style ?? ui.opts.style;   // piece shape: classic | round
     this.announce = !!data.announce;
   }
 
   create() {
     const cam = this.cameras.main;
-    const puz = (this.puz = makePuzzle(this.count, this.seed, this.picture));
+    const puz = (this.puz = makePuzzle(this.count, this.seed, this.picture, this.style));
     this.portrait = this.aspect() < 1.15;
     this.trays = trayRects(puz, this.portrait);
     let b;
@@ -247,9 +277,11 @@ class Desk extends Phaser.Scene {
     this.drawTrays(kk);
     this.shadowLayer = this.add.layer();
     this.pieceLayer = this.add.layer();
-    this.shadows = []; this.sprites = [];
+    this.shadows = []; this.sprites = []; this.sides = [];
     for (const p of puz.pieces) {
       this.shadows.push(this.shadowLayer.add(this.add.image(0, 0, "shadow", p.i).setOrigin(0).setScale(2).setAlpha(this.shadowA ?? SHADOW_A)));
+      // cardboard thickness: the piece's own silhouette in a warm card colour, a few px down-right, under its group
+      this.sides.push(this.pieceLayer.add(this.add.image(0, 0, "atlas", p.i).setOrigin(0).setTintFill(SIDE_C)));
       this.sprites.push(this.pieceLayer.add(this.add.image(0, 0, "atlas", p.i).setOrigin(0)));
     }
     // see-through picture in the frame while the preview is held (Space / long press on Preview)
@@ -308,13 +340,13 @@ class Desk extends Phaser.Scene {
 
   // ---- sort trays ----
   drawTrays(k) {
-    this.trayTags = [];
+    this.trayTags = []; this.trayImgs = [];
     this.trays.forEach((t, n) => {
       const key = `tray${n}`, iw = t.ix1 - t.ix0, ih = t.iy1 - t.iy0;
       if (this.textures.exists(key)) this.textures.remove(key);
       const art = drawBox(iw, ih, Math.min(1, 900 / Math.max(iw, ih)) * Math.min(1, k * 2), 3 + n);
       this.textures.addCanvas(key, art.canvas);
-      this.add.image(t.ix0 + art.x, t.iy0 + art.y, key).setOrigin(0).setScale(art.scale).setDepth(-2e6);
+      this.trayImgs.push(this.add.image(t.ix0 + art.x, t.iy0 + art.y, key).setOrigin(0).setScale(art.scale).setDepth(-2e6));
       // name tag on the top rim: cream label, dark ink, always readable (scaled in syncAll)
       const fs = Math.round(Math.min(this.puz.cw, this.puz.ch) * 0.32), text = this.add.text(0, 0, t.name, { fontFamily: "Fredoka, system-ui, sans-serif", fontStyle: "700", fontSize: `${fs}px`, color: "#4a2814", resolution: 2 }).setOrigin(0, 0.5);
       const tag = this.add.container(t.ix0, t.y0 + (t.iy0 - t.y0) * 0.5, [this.add.graphics(), text]).setDepth(1e9 - 1);
@@ -338,8 +370,7 @@ class Desk extends Phaser.Scene {
     const z = this.cameras.main.zoom;
     for (const tag of this.trayTags ?? []) {
       if (!tag.w) continue;
-      const maxW = tag.t.ix1 - tag.t.ix0;
-      tag.setScale(Math.min(Math.max(1, (14 * DPR) / (tag.fs * z)), Math.max(0.6, maxW / tag.w)));
+      tag.setScale(Math.max(1, (13 * DPR) / (tag.fs * z)));   // one size for every tray, at least 13 CSS px; it may stick out over the rim
     }
   }
   trayAt(x, y) { return this.trays.findIndex((t) => x > t.ix0 && x < t.ix1 && y > t.iy0 && y < t.iy1); }
@@ -363,14 +394,14 @@ class Desk extends Phaser.Scene {
   }
   // one tap: every loose edge piece goes to the Edges tray
   edgesToTray() {
-    if (this.finished) return 0;
+    if (this.finished || !this.trays.length) return 0;
     const b = this.board, ids = this.loose().filter((i) => isEdge(b, i)).sort((i, j) => i - j);
     if (!ids.length) { ui.note("No loose edge pieces left."); return 0; }
     return this.layoutTray(0, ids);
   }
   // one tap: loose inner pieces go to the Colours tray, sorted by colour (as many as fit neatly)
   coloursToTray() {
-    if (this.finished) return 0;
+    if (this.finished || !this.trays.length) return 0;
     const b = this.board, hue = this.hues(), t = this.trays[1];
     const have = this.trayList(1), room = Math.max(0, traySlots(this.puz, t, 1e6).cap - have.length);
     const ids = this.loose().filter((i) => !isEdge(b, i)).sort((i, j) => hue[i] - hue[j]).slice(0, room);
@@ -451,12 +482,12 @@ class Desk extends Phaser.Scene {
   }
   zoomRange() { const f = this.fitZoom(); return [f * 0.5, Math.max(f * 2.5, (260 * DPR) / this.puz.cw)]; }
   // `below`: screen px kept free at the bottom (the finish card), so the picture sits above it
-  fit(animate, rect = this.tableRect(), below = 0) {
+  fit(animate, rect = this.tableRect(), below = 0, ms = 700) {
     const cam = this.cameras.main, n = this.insets(), bot = Math.max(n.bottom, below * DPR), z = this.fitZoom(rect, below);
     this.stopGlide();
     const cx = (rect.x0 + rect.x1) / 2 - (n.left - n.right) / (2 * z), cy = (rect.y0 + rect.y1) / 2 - (n.top - bot) / (2 * z);
     if (!animate || REDUCED) { cam.setZoom(z); cam.centerOn(cx, cy); this.syncAll(); return; }
-    this.tweens.add({ targets: cam, zoom: z, scrollX: cx - cam.width / 2, scrollY: cy - cam.height / 2, duration: 700, ease: "Sine.easeInOut" });
+    this.tweens.add({ targets: cam, zoom: z, scrollX: cx - cam.width / 2, scrollY: cy - cam.height / 2, duration: ms, ease: "Sine.easeInOut" });
   }
   toWorld(sx, sy) {
     const cam = this.cameras.main;
@@ -480,12 +511,13 @@ class Desk extends Phaser.Scene {
     const { pad } = this.puz, z = this.cameras.main.zoom, b = this.board;
     for (const m of group(b, i)) {
       const L = this.lift?.set.has(m) ? this.lift : null, k = L ? L.k : 1, h = L ? L.h : 0;
-      const off = ((3 + 11 * h) * DPR) / z;
+      const off = ((3 + 18 * h) * DPR) / z, th = Math.min(Math.max(Math.min(this.puz.cw, this.puz.ch) * 0.045, (1.6 * DPR) / z), (4.5 * DPR) / z) * (1 + 0.4 * h);
       let x = b.x[m] - pad, y = b.y[m] - pad;
       if (L) { x = L.ax + (x - L.ax) * k; y = L.ay + (y - L.ay) * k; }
       const hx = (this.puz.cw / 2 + pad) * k, hy = (this.puz.ch / 2 + pad) * k, ang = this.rotAngle(m);   // turned around the cell centre
       this.sprites[m].setOrigin(0.5).setPosition(x + hx, y + hy).setScale(k).setAngle(ang);
-      this.shadows[m].setOrigin(0.5).setPosition(x + hx + off * 0.5, y + hy + off).setScale(2 * k * (1 + 0.03 * h)).setAngle(ang).setAlpha(this.finished ? 0.12 : (this.shadowA ?? SHADOW_A) - 0.12 * h);
+      this.sides[m].setOrigin(0.5).setPosition(x + hx + th * 0.55, y + hy + th).setScale(k).setAngle(ang);
+      this.shadows[m].setOrigin(0.5).setPosition(x + hx + off * 0.5, y + hy + off).setScale(2 * k * (1 + 0.06 * h)).setAngle(ang).setAlpha(this.finished ? 0.12 : (this.shadowA ?? SHADOW_A) - 0.12 * h);
     }
   }
   rotAngle(i) { return this.turning?.i === i ? this.turning.a : this.rot[i] * 90; }
@@ -543,21 +575,23 @@ class Desk extends Phaser.Scene {
     return best;
   }
   raise(i) {
-    for (const k of group(this.board, i)) { this.sprites[k].setDepth(++this.top); this.shadows[k].setDepth(this.top); }
+    const base = ++this.top;   // the whole group's card sides lie under all of its pieces (no dark lines at the joins)
+    for (const k of group(this.board, i)) { this.sides[k].setDepth(base); this.sprites[k].setDepth(++this.top); this.shadows[k].setDepth(this.top); }
   }
 
   // A loose group never rests on the box's wooden rim or on the lid: inside the board it is nudged in off the rim,
   // outside it slides out onto the table (the nearest way)
-  keepOff(i) {
+  keepOff(i, mine = false) {
     const b = this.board, { W, H, cw, ch, pad, rim } = this.puz, ids = group(b, i);
     if (this.lockedGroup(i)) return;
     const t = pad * 0.6, gap = pad * 0.5;
     const box = () => { let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const k of ids) { x0 = Math.min(x0, b.x[k]); y0 = Math.min(y0, b.y[k]); x1 = Math.max(x1, b.x[k] + cw); y1 = Math.max(y1, b.y[k] + ch); } return { x0: x0 - t, y0: y0 - t, x1: x1 + t, y1: y1 + t }; };
     const hits = (r, o) => r.x0 < o.x1 && r.x1 > o.x0 && r.y0 < o.y1 && r.y1 > o.y0;
     const outer = { x0: -rim, y0: -rim, x1: W + rim, y1: H + rim }, lb = this.lidImg.getBounds(), lid = { x0: lb.x, y0: lb.y, x1: lb.right, y1: lb.bottom };
-    for (const tr of this.trays) {   // resting across a tray's rim: slide out to the nearest side
+    const inTray = ids.length === 1 && this.trayAt(b.x[i] + cw / 2, b.y[i] + ch / 2) >= 0;   // a single piece may rest in a tray; a group never
+    for (let pass = 0; pass < 3; pass++) for (const tr of this.trays) {   // on a tray (or across its rim): slide out to the nearest side
       const rr = box(), o = { x0: tr.x0, y0: tr.y0, x1: tr.x1, y1: tr.y1 };
-      if (!hits(rr, o)) continue;
+      if (inTray || !hits(rr, o)) continue;
       const opts = [[o.x0 - gap - rr.x1, 0], [o.x1 + gap - rr.x0, 0], [0, o.y0 - gap - rr.y1], [0, o.y1 + gap - rr.y0]];
       const [ex, ey] = opts.sort((p, q) => Math.hypot(...p) - Math.hypot(...q))[0];
       moveGroup(b, i, ex, ey); this.sync(i);
@@ -577,10 +611,35 @@ class Desk extends Phaser.Scene {
       const [ex, ey] = opts.sort((p, q) => Math.hypot(...p) - Math.hypot(...q))[0];
       dx += ex; dy += ey;
     }
-    if (!dx && !dy) return;
+    // never lost off screen: a piece put down by this player stays fully inside the part of the table in view
+    if (mine) {
+      const n = this.insets(), a = this.toWorld(n.left, n.top), c = this.toWorld(this.cameras.main.width - n.right, this.cameras.main.height - n.bottom);
+      const q = box(), x0 = q.x0 + dx, x1 = q.x1 + dx, y0 = q.y0 + dy, y1 = q.y1 + dy;
+      if (x1 - x0 < c.x - a.x) dx += Math.max(0, a.x - x0) - Math.max(0, x1 - c.x);
+      if (y1 - y0 < c.y - a.y) dy += Math.max(0, a.y - y0) - Math.max(0, y1 - c.y);
+    }
+    if (!dx && !dy) { if (mine) this.unstack(i); return; }
     const o = { t: 0, done: 0 };
     const step = () => { const k = o.t - o.done; o.done = o.t; moveGroup(b, i, dx * k, dy * k); this.sync(i); };
-    if (REDUCED) { o.t = 1; step(); } else this.tweens.add({ targets: o, t: 1, duration: 220, ease: "Cubic.easeOut", onUpdate: step, onComplete: () => this.saveSoon() });
+    if (REDUCED) { o.t = 1; step(); if (mine) this.unstack(i); } else this.tweens.add({ targets: o, t: 1, duration: 220, ease: "Cubic.easeOut", onUpdate: step, onComplete: () => { if (mine) this.unstack(i); this.saveSoon(); } });
+  }
+  // a group put down on loose pieces: any loose piece more than half hidden under it slides gently out from under it
+  unstack(i) {
+    const b = this.board, { cw, ch, pad } = this.puz, mine = new Set(group(b, i));
+    if (this.lockedGroup(i)) return;
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    for (const k of mine) { x0 = Math.min(x0, b.x[k]); y0 = Math.min(y0, b.y[k]); x1 = Math.max(x1, b.x[k] + cw); y1 = Math.max(y1, b.y[k] + ch); }
+    const ids = [], to = [];
+    for (const j of this.loose()) {
+      if (mine.has(j)) continue;
+      let cover = 0;
+      for (const k of mine) cover += Math.max(0, Math.min(b.x[j], b.x[k]) + cw - Math.max(b.x[j], b.x[k])) * Math.max(0, Math.min(b.y[j], b.y[k]) + ch - Math.max(b.y[j], b.y[k]));
+      if (cover < cw * ch * 0.5) continue;
+      const g = pad * 0.6, opts = [[x0 - g - cw - b.x[j], 0], [x1 + g - b.x[j], 0], [0, y0 - g - ch - b.y[j]], [0, y1 + g - b.y[j]]];
+      const [ex, ey] = opts.sort((p, q) => Math.hypot(...p) - Math.hypot(...q))[0];
+      ids.push(j); to.push([b.x[j] + ex, b.y[j] + ey]);
+    }
+    if (ids.length) this.glide(ids, to, true, false);
   }
 
   // ---- co-op: moves from other players ----
@@ -817,7 +876,7 @@ class Desk extends Phaser.Scene {
     const L = this.lift, cx = b.x[i] + this.puz.cw / 2, cy = b.y[i] + this.puz.ch / 2;
     if (L) { L.ax = cx; L.ay = cy; }
     if (joined || framed) {
-      if (this.lockedGroup(i)) { for (const k of group(b, i)) { this.sprites[k].setDepth(-1e6 + k); this.shadows[k].setDepth(-1e6 + k); } }   // framed pieces lie under the loose ones
+      if (this.lockedGroup(i)) { for (const k of group(b, i)) { this.sides[k].setDepth(-1e6 - 1); this.sprites[k].setDepth(-1e6 + k); this.shadows[k].setDepth(-1e6 + k); } }   // framed pieces lie under the loose ones
       else this.raise(i);
       if (mine) this.liftTo(1, 0, 70, "Sine.easeIn", () => this.liftTo(1.03, 0.1, 80, "Sine.easeOut", () => this.liftTo(1, 0, 160, "Back.easeOut")));
       if (!REDUCED) {
@@ -826,13 +885,15 @@ class Desk extends Phaser.Scene {
         const ps = Math.min(this.puz.cw, this.puz.ch), glow = this.add.image(cx, cy, "spark").setDepth(1e9 + 1).setBlendMode("ADD").setTint(0xffe6b0).setAlpha(0.9).setScale((ps * 0.5) / 64);
         this.tweens.add({ targets: glow, scale: (ps * 2.4) / 64, alpha: 0, duration: 520, ease: "Cubic.easeOut", onComplete: () => glow.destroy() });
       }
+      if (!this.lockedGroup(i)) this.keepOff(i, mine);   // a group never sticks out of a tray or rests on a rim
       if (!done(b)) audio.play(joined >= Math.max(6, this.puz.pieces.length * 0.1) ? "chime" : "click");
       ui.progress(this); this.updateGlow();
+      if (framed) this.milestones(mine);
     } else {
       if (mine) this.liftTo(1, 0, 150);
       const k = group(b, i).length === 1 ? this.trayAt(cx, cy) : -1;
-      if (k >= 0) { if (mine) { this.endLift(); this.layoutTray(k, [i]); } }   // into a tray: it lines up with the others
-      else this.keepOff(i);
+      if (k >= 0) { if (mine) { this.endLift(); this.layoutTray(k, [i]); audio.play("tray"); } }   // into a tray: it lines up with the others
+      else this.keepOff(i, mine);
     }
     this.sync(i);
     window.pdEvents?.push({ t: mine ? "drop" : "remote-drop", i, joined, framed });
@@ -850,22 +911,55 @@ class Desk extends Phaser.Scene {
       const o = { t: 0, x: b.x[0], y: b.y[0] };
       this.tweens.add({ targets: o, t: 1, duration: REDUCED ? 0 : 600, ease: "Sine.easeInOut", onUpdate: () => { moveGroup(b, 0, o.x + dx * o.t - b.x[0], o.y + dy * o.t - b.y[0]); this.sync(0); }, onComplete: () => ui.progress(this) });
     }
-    const m = 0.06;
-    const { rim, peek } = this.puz;
-    this.finishRect = { x0: -rim - pad, x1: W + rim + pad, y0: -rim - peek - pad, y1: H + rim + pad };
+    const { rim } = this.puz, fr = this.frameSize();
+    this.finishRect = { x0: -fr.bx - pad * 0.5, x1: W + fr.bx + pad * 0.5, y0: -fr.by - pad * 0.5, y1: H + fr.by + pad * 0.5 };
     this.updateGlow();
     this.tweens.add({ targets: this.shadows, alpha: 0.12, duration: 600 });
+    // the table clears: trays, their labels, the lid and the faint picture fade away; only the picture is left
+    this.tweens.add({ targets: [...(this.trayImgs ?? []), ...(this.trayTags ?? []), this.lidImg, this.hint], alpha: 0, duration: REDUCED ? 0 : 400 });
     audio.play("click");
     this.time.delayedCall(250, () => audio.play("finish"));
-    // the seams soften into the whole picture (a hint of them stays, like a real puzzle)
+    // the seams melt into one whole picture, then a wooden frame drops around it
     this.tweens.killTweensOf(this.ghost);
     this.tweens.add({ targets: this.ghost, alpha: GHOST_DONE, delay: REDUCED ? 0 : 500, duration: REDUCED ? 0 : 1100, ease: "Sine.easeInOut" });
+    this.showFrame(REDUCED ? 0 : 1300);
     ui.finished(this, this.clock.base);
-    this.fit(true, this.finishRect, ui.cardSpace());   // after the card is filled in, so it can be measured
+    this.fit(true, this.finishRect, ui.cardSpace(), 1500);   // after the card is filled in, so it can be measured
     if (!REDUCED && ui.opts.confetti) this.time.delayedCall(500, () => confetti());
     this.saveNow();
-    lib.addToGallery({ ref: this.item.ref, title: this.item.title, game: this.item.game, pieces: this.puz.pieces.length,
-      ms: Math.round(this.clock.base), at: Date.now(), thumb: lib.thumb(this.puz.img) }).then((list) => ui.galleryChanged(list));
+    const before = ui.finishedCount ?? 0;
+    lib.addToGallery({ ref: this.item.ref, title: this.item.title, game: this.item.game, pieces: this.puz.pieces.length, daily: this.daily ?? null,
+      ms: Math.round(this.clock.base), at: Date.now(), thumb: lib.thumb(this.puz.img) }).then((list) => { ui.galleryChanged(list); ui.unlocked(before, list.length); });
+    if (this.daily) ui.dailyDone(this.daily);
+    progress.lifetime(this.puz.pieces.length);
+  }
+  // the Flow wooden frame (assets/art/frame.webp) sized so its opening fits the picture; bx/by = its border in world px
+  frameSize() {
+    const { W, H } = this.puz, sx = W / (FRAME.iw - FRAME.lap), sy = H / (FRAME.ih - FRAME.lap);
+    return { sx, sy, bx: FRAME.ix * sx, by: FRAME.iy * sy };
+  }
+  showFrame(delay) {
+    if (!this.textures.exists("frame")) return;
+    const { W, H } = this.puz, f = this.frameSize();
+    this.frameImg ??= this.add.image(W / 2, H / 2, "frame").setDepth(1e9 + 3);
+    this.tweens.killTweensOf(this.frameImg);
+    this.frameImg.setVisible(true).setAlpha(delay ? 0 : 1).setScale(f.sx * (delay ? 1.08 : 1), f.sy * (delay ? 1.08 : 1));
+    if (delay) this.tweens.add({ targets: this.frameImg, alpha: 1, scaleX: f.sx, scaleY: f.sy, delay, duration: 520, ease: "Back.easeOut",
+      onStart: () => audio.play("click") });
+  }
+  // pieces into the frame: a bell at 25 / 50 / 75 % and a music-box run when the whole border is in (once each)
+  milestones(mine) {
+    const n = this.puz.pieces.length, b = this.board, st = this.stats, have = new Set(st.marks ?? []);
+    if (done(b)) return;
+    let placed = 0, edges = 0, edgeN = 0;
+    for (let i = 0; i < n; i++) { const l = this.locked(i); placed += l; if (isEdge(b, i)) { edgeN++; edges += l; } }
+    let sound = null;
+    for (const m of [25, 50, 75]) if (!have.has(m) && placed / n >= m / 100) { have.add(m); sound = "milestone"; }
+    if (!have.has("edges") && edges === edgeN && n >= 12) { have.add("edges"); sound = "edges"; }
+    st.marks = [...have];
+    if (!sound) return;
+    if (mine) audio.play(sound);
+    ui.cheer();
   }
   elapsed() { return this.clock.base + (this.clock.since ? performance.now() - this.clock.since : 0); }
   pause(hidden) {
@@ -889,6 +983,7 @@ class Desk extends Phaser.Scene {
     this.rot = Uint8Array.from(this.rec.rot0 ?? new Array(n).fill(0));
     this.tweens.killTweensOf(this.ghost);
     this.ghost.setAlpha(0);
+    this.frameImg?.setVisible(false);
     for (let i = 0; i < n; i++) this.shadows[i].setAlpha(this.shadowA ?? SHADOW_A);
     this.fit(true);
     this.syncAll();
@@ -928,6 +1023,7 @@ class Desk extends Phaser.Scene {
     for (let i = 0; i < n; i++) this.shadows[i].setAlpha(0.12);
     this.fit(true, this.finishRect, ui.cardSpace());
     this.tweens.add({ targets: this.ghost, alpha: GHOST_DONE, delay: REDUCED ? 0 : 400, duration: REDUCED ? 0 : 900 });
+    this.showFrame(REDUCED ? 0 : 900);
     this.replaying = false;
     window.pdEvents?.push({ t: "timelapse", events: evs.length });
     ui.replayDone();
@@ -937,14 +1033,20 @@ class Desk extends Phaser.Scene {
   snapshot() {
     return { v: 1, count: this.count, seed: this.seed, L: this.puz.L, image: this.item.ref, board: save(this.board), trays: [],
       elapsed: Math.round(this.elapsed()), finished: !!this.finished, at: Date.now(), rec: this.rec, stats: this.stats,
-      hard: this.hard, mystery: this.mystery, crop: this.crop, rot: [...this.rot] };
+      hard: this.hard, mystery: this.mystery, crop: this.crop, rot: [...this.rot], daily: this.daily ?? null, style: this.style };
   }
-  saveSoon() { clearTimeout(this.saveTimer); this.saveTimer = setTimeout(() => this.saveNow(), 400); }
+  // throttled, not debounced: a burst of moves still saves at least every 400 ms
+  saveSoon() { if (!this.saveTimer) this.saveTimer = setTimeout(() => this.saveNow(), 400); }
+  // IndexedDB (async, may not finish while the page closes) plus a synchronous localStorage copy;
+  // on boot the newer of the two wins, so a reload right after a move keeps it
   saveNow() {
-    clearTimeout(this.saveTimer);
+    clearTimeout(this.saveTimer); this.saveTimer = null;
+    if (this.replaying) return;
     this.labelTrays();
     pref("clock", JSON.stringify({ seed: this.seed, ms: Math.round(this.elapsed()) }));
-    return store.put("current", this.snapshot());
+    const snap = this.snapshot();
+    saveLocal(snap);
+    return store.put("current", snap);
   }
 
   update(_t, dt) {
@@ -960,7 +1062,7 @@ class Desk extends Phaser.Scene {
 }
 
 const hitCtx = document.createElement("canvas").getContext("2d");
-const SHADOW_A = 0.45, GHOST_DONE = 0.82, POCKET_MAX = 5, HINT_A = 0.13;
+const SIDE_C = 0xa47a55, SHADOW_A = 0.45, GHOST_DONE = 1, POCKET_MAX = 5, HINT_A = 0.13;
 const lum = (hex) => { const v = parseInt(hex.slice(1), 16); return (0.299 * (v >> 16) + 0.587 * ((v >> 8) & 255) + 0.114 * (v & 255)) / 255; };
 // table colours (Pieceful pastels + one dark); the colour picker allows any other
 // table colours and textures (tex: felt / linen / wood, drawn by CSS on the page behind the see-through canvas)
@@ -1003,6 +1105,18 @@ function sparkDot() {
   return c;
 }
 const pref = (k, v) => { try { if (v === undefined) return localStorage.getItem(`puzzledesk.${k}`); localStorage.setItem(`puzzledesk.${k}`, v); } catch {} };
+// the synchronous copy of the board: the time-lapse record is dropped if the whole thing does not fit
+function saveLocal(snap) {
+  try { localStorage.setItem("puzzledesk.current", JSON.stringify(snap)); }
+  catch { try { localStorage.setItem("puzzledesk.current", JSON.stringify({ ...snap, rec: null })); } catch {} }
+}
+function newestSave(idb) {
+  let ls = null;
+  try { ls = JSON.parse(localStorage.getItem("puzzledesk.current") ?? "null"); } catch {}
+  if (!ls || (idb && (idb.at ?? 0) >= (ls.at ?? 0))) return idb ?? null;
+  if (!ls.rec && idb?.seed === ls.seed) ls.rec = idb.rec ?? null;   // same puzzle: keep the time-lapse from IndexedDB
+  return ls;
+}
 
 // ---- DOM UI ----
 const ui = {
@@ -1097,6 +1211,8 @@ const ui = {
     $("previewBtn").addEventListener("click", (e) => { if (this.skipClick) { this.skipClick = false; e.stopImmediatePropagation(); } }, true);
     document.addEventListener("visibilitychange", () => { desk()?.pause(document.hidden); audio.pause(document.hidden); });
     addEventListener("pagehide", () => desk()?.saveNow());
+    addEventListener("beforeunload", () => desk()?.saveNow());
+    document.addEventListener("visibilitychange", () => { if (document.hidden) desk()?.saveNow(); });
   },
 
   // ---- rail menus: Organize, table colour, More (phone); fullscreen ----
@@ -1373,7 +1489,7 @@ const ui = {
     g.drawImage(img, 0, 0, w, h);
     g.fillStyle = "rgba(46,30,36,.5)";   // outside the crop is dimmed
     g.fillRect(0, 0, w, y0); g.fillRect(0, y0 + ch, w, h - y0 - ch); g.fillRect(0, y0, x0, ch); g.fillRect(x0 + cw, y0, w - x0 - cw, ch);
-    const puz = cut(cw, ch, cols, rows, this.pickSeed ?? 1), path = new Path2D();
+    const puz = cut(cw, ch, cols, rows, this.pickSeed ?? 1, this.opts.style), path = new Path2D();
     for (const p of puz.pieces) trace(path, p.outline, -x0, -y0);
     // cut lines: a dark ink line under a cream one, so they read on light and dark pictures alike
     g.lineJoin = "round";
@@ -1639,7 +1755,7 @@ function gameLink(g) {
   a.textContent = `Play ${g.name}`;
   return a;
 }
-const fmt = (ms) => { const t = Math.floor(ms / 1000); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`; };
+const fmt = (ms) => { const t = Math.round(ms / 1000); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`; };
 const fmtLong = (ms) => { const t = Math.max(1, Math.round(ms / 1000)), m = Math.floor(t / 60), s = t % 60; return m ? `${m} min ${s} s` : `${s} s`; };
 let game;
 const desk = () => game?.scene.getScene("desk");
@@ -1661,7 +1777,7 @@ try { await document.fonts.load('700 20px "Fredoka"'); } catch {}
 // the page can start at 0x0 (hidden tab, early headless load)
 await new Promise((r) => { const f = () => (innerWidth > 0 && innerHeight > 0 ? r() : requestAnimationFrame(f)); f(); });
 // resume the saved puzzle unless it is finished, ?new is set, or the URL asks for a different one
-const saved = await store.get("current");
+const saved = newestSave(await store.get("current"));
 const wantsOther = (params.has("n") && (Number(params.get("n")) !== saved?.count || (params.has("seed") && Number(params.get("seed")) !== saved?.seed)))
   || (params.has("img") && params.get("img") !== saved?.image);
 let resume = saved?.v === 1 && saved.image !== "test" && !saved.finished && !params.has("new") && !wantsOther ? saved : null;
@@ -1678,6 +1794,7 @@ game = new Phaser.Game({
   transparent: true,
   banner: false,
   scale: { mode: Phaser.Scale.NONE, width: innerWidth * DPR, height: innerHeight * DPR, zoom: 1 / DPR },
+  render: { mipmapFilter: "LINEAR_MIPMAP_LINEAR" },
 });
 game.scene.add("desk", Desk, true, { save: resume, item, picture });
 addEventListener("resize", () => game.scale.resize(innerWidth * DPR, innerHeight * DPR));

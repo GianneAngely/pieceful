@@ -1,5 +1,6 @@
 // All sound is synthesized with Web Audio: no files, no licences.
-// SFX: pick-up tick, wooden click when pieces join, chime for a big join, finish arpeggio.
+// SFX: pick-up scuff, cardboard click when pieces join (pitch varies a little), tray tock, UI tick, chimes for big joins,
+// milestones and a finished border, and a short finish jingle.
 // Music: original synthesized tracks (Café, Rainy day, Night owl), CC0 lo-fi recordings played as seamless loops
 // (tools/make_music.py; licenses in docs/music-licenses.md), or Off.
 // Every voice takes (ctx, out, t) so the same code plays live and renders offline (renderPreview).
@@ -52,12 +53,27 @@ function hiss(ctx, out, t, { type = "bandpass", freq = 2000, q = 1, peak = 0.2, 
 }
 
 export const voices = {
-  pick(ctx, out, t) { hiss(ctx, out, t, { freq: 3200, q: 2, peak: 0.12, decay: 0.03 }); },
-  click(ctx, out, t) {   // wooden knock: short body resonance + bright tap
-    const k = 1 + (Math.random() - 0.5) * 0.1;
-    tone(ctx, out, t, 820 * k, { peak: 0.32, attack: 0.001, decay: 0.07 });
-    tone(ctx, out, t, 1530 * k, { peak: 0.12, attack: 0.001, decay: 0.04 });
-    hiss(ctx, out, t, { freq: 2400 * k, q: 3, peak: 0.25, decay: 0.035 });
+  pick(ctx, out, t) {   // a card lifted off the table: tiny paper scuff
+    const k = 1 + (Math.random() - 0.5) * 0.2;
+    hiss(ctx, out, t, { freq: 3200 * k, q: 2, peak: 0.11, decay: 0.03 });
+    tone(ctx, out, t, 420 * k, { peak: 0.05, attack: 0.001, decay: 0.03 });
+  },
+  click(ctx, out, t) {   // two cardboard pieces pressed together: a soft body knock, then a bright little snap
+    const k = 1 + (Math.random() - 0.5) * 0.16;
+    tone(ctx, out, t, 180 * k, { peak: 0.22, attack: 0.001, decay: 0.06 });
+    tone(ctx, out, t + 0.012, 820 * k, { peak: 0.26, attack: 0.001, decay: 0.06 });
+    tone(ctx, out, t + 0.012, 1530 * k, { peak: 0.1, attack: 0.001, decay: 0.035 });
+    hiss(ctx, out, t + 0.01, { freq: 2600 * k, q: 3, peak: 0.24, decay: 0.03 });
+  },
+  tray(ctx, out, t) {   // a piece set down in a wooden tray: low hollow tock
+    const k = 1 + (Math.random() - 0.5) * 0.12;
+    tone(ctx, out, t, 330 * k, { peak: 0.2, attack: 0.001, decay: 0.09 });
+    tone(ctx, out, t, 610 * k, { peak: 0.07, attack: 0.001, decay: 0.05 });
+    hiss(ctx, out, t, { freq: 1200 * k, q: 2, peak: 0.12, decay: 0.04 });
+  },
+  ui(ctx, out, t) {   // buttons: a quiet paper tick
+    tone(ctx, out, t, 1250, { peak: 0.045, attack: 0.001, decay: 0.03 });
+    hiss(ctx, out, t, { freq: 4200, q: 3, peak: 0.05, decay: 0.015 });
   },
   chime(ctx, out, t) {
     [84, 88, 91].forEach((m, i) => {
@@ -65,12 +81,24 @@ export const voices = {
       tone(ctx, out, t + i * 0.07, hz(m) * 2.76, { peak: 0.025, attack: 0.002, decay: 0.5 });
     });
   },
-  finish(ctx, out, t) {
-    [72, 76, 79, 84, 88, 91, 96].forEach((m, i) => {
-      tone(ctx, out, t + i * 0.11, hz(m), { type: "triangle", peak: 0.08, attack: 0.006, decay: 1.6 });
-      tone(ctx, out, t + i * 0.11, hz(m) * 2.76, { peak: 0.02, attack: 0.002, decay: 0.6 });
+  milestone(ctx, out, t) {   // 25 / 50 / 75 %: two warm bell notes
+    [79, 84].forEach((m, i) => {
+      tone(ctx, out, t + i * 0.12, hz(m), { type: "triangle", peak: 0.08, attack: 0.004, decay: 1 });
+      tone(ctx, out, t + i * 0.12, hz(m) * 2.76, { peak: 0.02, attack: 0.002, decay: 0.4 });
     });
-    for (const m of [60, 64, 67, 71]) tone(ctx, out, t, hz(m), { type: "triangle", peak: 0.035, attack: 0.4, decay: 3 });
+  },
+  edges(ctx, out, t) {   // the whole border is in: a rising music-box run
+    [72, 76, 79, 83, 84].forEach((m, i) => tone(ctx, out, t + i * 0.08, hz(m + 12), { type: "triangle", peak: 0.06, attack: 0.003, decay: 0.9 }));
+  },
+  finish(ctx, out, t) {   // a short café jingle (about 4 s): a little tune over warm chords, ending on a bell
+    const mel = [[76, 0], [79, 0.22], [84, 0.44], [83, 0.66], [81, 0.88], [79, 1.1], [81, 1.32], [84, 1.54], [88, 1.98]];
+    for (const [m, at] of mel) {
+      tone(ctx, out, t + at, hz(m), { type: "triangle", peak: 0.085, attack: 0.006, decay: at > 1.9 ? 2.4 : 0.7 });
+      tone(ctx, out, t + at, hz(m) * 2.76, { peak: 0.018, attack: 0.002, decay: 0.4 });
+    }
+    for (const [ch, at] of [[[60, 64, 67], 0], [[57, 60, 64], 0.88], [[53, 57, 60, 65], 1.32], [[60, 64, 67, 72], 1.98]])
+      for (const m of ch) tone(ctx, out, t + at, hz(m), { type: "triangle", peak: 0.03, attack: 0.05, decay: at > 1.9 ? 3 : 1.2 });
+    tone(ctx, out, t + 1.98, hz(36), { peak: 0.12, attack: 0.02, decay: 2 });
   },
 };
 
