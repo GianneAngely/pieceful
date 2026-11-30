@@ -9,6 +9,8 @@
 <style>
   /* Pieceful look: cream stationery, warm brown ink outlines, Fredoka, pastel table. Layout follows tanggle.io:
      plain table, outlined frame, one floating toolbar at the top centre, progress top right. */
+  :root { --z: 1; --vw: calc(100vw / var(--z)); --vh: calc(100vh / var(--z)); }   /* inside text-size zoomed UI, viewport sizes stay the real viewport */
+  html[data-size="s"] { --z: .9; } html[data-size="l"] { --z: 1.15; }
   :root { --ink: #7a4a2e; --ink2: #5a3420; --cream: #fff8ee; --paper: #fffdf8; --pink: #ff9db4; --butter: #ffe08a; --edge: rgba(122,74,46,.35); --muted: #8a5a3a; }
   html, body { margin: 0; height: 100%; overflow: hidden; background: #e6dcf0; font-family: "Fredoka", system-ui, sans-serif; color: var(--ink);
     touch-action: none; user-select: none; -webkit-user-select: none; }
@@ -73,7 +75,7 @@
   .pill.on { background: var(--butter); }
 
   /* ---- modals (New puzzle, Settings, Gallery) ---- */
-  .modal { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(820px, calc(100vw - 20px)); max-height: calc(100vh - 20px);
+  .modal { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(820px, calc(var(--vw) - 20px)); max-height: calc(var(--vh) - 20px);
     background: var(--cream); border-radius: 22px; border: 3px solid var(--ink); box-shadow: 0 7px 0 rgba(122,74,46,.22), 0 24px 60px rgba(50,25,8,.45);
     display: flex; flex-direction: column; overflow: hidden; z-index: 6; box-sizing: border-box; }
   .modal .head { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 12px 14px 10px 18px; }
@@ -136,8 +138,8 @@
   input[type=range]::-moz-range-thumb { width: 18px; height: 18px; border-radius: 50%; background: var(--pink); border: 2.5px solid var(--ink); }
 
   /* settings: tabs like tanggle's (Sound / Controls / Accessibility / About) */
-  #settings { width: min(560px, calc(100vw - 20px)); }
-  .tabs { display: flex; gap: 4px; padding: 0 14px; border-bottom: 2px dashed #e7d3b8; overflow-x: auto; }
+  #settings { width: min(560px, calc(var(--vw) - 20px)); }
+  .tabs { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 14px; border-bottom: 2px dashed #e7d3b8; }
   .tabs button { border: 0; background: none; padding: 8px 12px 9px; font-size: 15px; border-bottom: 3px solid transparent; white-space: nowrap; }
   .tabs button.on { border-bottom-color: var(--pink); color: var(--ink2); }
   .panelbody { overflow-y: auto; padding: 14px 18px 18px; display: grid; gap: 12px; align-content: start; }
@@ -147,8 +149,8 @@
     padding: 12px 14px 10px; background: #fff3e2; border: 2.5px solid var(--ink); border-radius: 20px; box-shadow: 0 4px 0 var(--edge); }
   .player .cover { grid-area: c; width: 64px; height: 64px; object-fit: cover; border-radius: 12px; border: 2px solid var(--ink); box-shadow: 0 3px 0 var(--edge); background: #eee2d2; }
   .player .meta { grid-area: m; display: grid; min-width: 0; }
-  .player .meta b { font-size: 18px; color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .player .meta small { font-size: 13.5px; color: var(--muted); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .player .meta b { font-size: 18px; color: var(--ink2); }
+  .player .meta small { font-size: 13.5px; color: var(--muted); font-weight: 500; line-height: 1.25; }
   .eq { grid-area: e; display: flex; align-items: flex-end; gap: 2.5px; height: 20px; align-self: start; margin-top: 6px; }
   .eq i { width: 3.5px; height: 30%; border-radius: 2px; background: #c2476a; }
   .playing .eq i { animation: eq .9s ease-in-out infinite alternate; }
@@ -200,7 +202,7 @@
     background: linear-gradient(135deg, transparent 0 48%, var(--ink) 48% 54%, transparent 54% 66%, var(--ink) 66% 72%, transparent 72%); opacity: .8; }
 
   /* ---- organize by zones: 3 x 3 picker ---- */
-  #zones { width: min(360px, calc(100vw - 20px)); }
+  #zones { width: min(360px, calc(var(--vw) - 20px)); }
   #zones p { margin: 0 18px 10px; font-size: 15px; }
   #zoneGrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 0 18px; }
   #zoneGrid button { aspect-ratio: 1.25; border: 2.5px dashed var(--ink); border-radius: 12px; background: var(--paper); font-size: 15px; }
@@ -209,7 +211,7 @@
   #zoneGrid button[data-z="4"].on { background: var(--butter); }
 
   /* ---- finish card: overlaps the bottom of the picture, like tanggle's ---- */
-  #done { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); width: min(580px, calc(100vw - 20px)); box-sizing: border-box; z-index: 5;
+  #done { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); width: min(580px, calc(var(--vw) - 20px)); box-sizing: border-box; z-index: 5;
     background: var(--cream); border: 3px solid var(--ink); border-radius: 20px; box-shadow: 0 6px 0 rgba(122,74,46,.22), 0 18px 40px rgba(50,25,8,.35); }
   #done .x { position: absolute; right: 10px; top: 10px; width: 32px; height: 32px; }
   #done h2 { margin: 14px 48px 8px; text-align: center; font-size: 25px; color: #c2476a; -webkit-text-stroke: 1px var(--ink); }
@@ -228,11 +230,11 @@
   #confetti { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 4; }
 
   .card { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); background: var(--cream); padding: 18px 24px; border-radius: 22px; z-index: 7;
-    border: 3px solid var(--ink); box-shadow: 0 6px 0 rgba(122,74,46,.22), 0 18px 40px rgba(50,25,8,.35); text-align: center; width: min(360px, calc(100vw - 40px)); box-sizing: border-box; }
+    border: 3px solid var(--ink); box-shadow: 0 6px 0 rgba(122,74,46,.22), 0 18px 40px rgba(50,25,8,.35); text-align: center; width: min(360px, calc(var(--vw) - 40px)); box-sizing: border-box; }
   .card p { margin: 0 0 12px; }
   /* title card: shown at start, never blocks the table; the first touch, click or key anywhere closes it */
   /* home: the New puzzle window, full screen, with a big welcome and the three ways to start */
-  #picker.home { inset: 0; left: 0; top: 0; transform: none; width: 100vw; max-height: none; height: 100%; border-radius: 0; border: 0; animation: none;
+  #picker.home { inset: 0; left: 0; top: 0; transform: none; width: auto; max-height: none; height: auto; border-radius: 0; border: 0; animation: none;
     background: radial-gradient(ellipse 80% 60% at 20% 0%, #fff3e2, rgba(255,243,226,0) 70%), var(--cream); }
   #picker.home > .head { position: absolute; right: 0; top: 0; z-index: 2; }
   #picker.home > .head h2 { display: none; }
@@ -273,7 +275,7 @@
 
   /* phones: the progress sits under the toolbar on the right (like tanggle on a phone) */
   @media (max-width: 700px) {
-    .modal { width: calc(100vw - 16px); max-height: calc(100vh - 16px); border-radius: 18px; }
+    .modal { width: calc(var(--vw) - 16px); max-height: calc(var(--vh) - 16px); border-radius: 18px; }
     #pickList { grid-template-columns: repeat(2, 1fr); gap: 10px; padding: 4px 12px 12px; }
     .chips { padding: 0 12px 10px; gap: 6px; }
     .chip { font-size: 14px; padding: 4px 11px; }
@@ -300,7 +302,7 @@
   .play:active { transform: translateY(3px); box-shadow: 0 2px 0 var(--edge); }
   .play .ai { grid-row: span 2; width: 58px; height: 58px; border-radius: 50%; display: grid; place-items: center; border: 2.5px solid var(--ink); background: var(--cream); }
   .play .ai svg { width: 30px; height: 30px; fill: #c2476a; stroke: var(--ink); }
-  .play { max-width: calc(100vw - 24px); box-sizing: border-box; }
+  .play { max-width: calc(var(--vw) - 24px); box-sizing: border-box; }
   .play small { overflow-wrap: anywhere; }
   @media (max-width: 600px) { .tabs { padding: 0 8px; gap: 0; } .tabs button { padding: 8px 8px 9px; font-size: 14.5px; } }
   .play b { font-size: 28px; color: var(--ink2); line-height: 1.1; }
@@ -318,7 +320,8 @@
   .hb svg { width: 26px; height: 26px; }
   .hb:hover { background: #fff; transform: translateY(-1px); }
   .hb.off { opacity: .6; }
-  @media (max-width: 600px) { .hb { width: 66px; font-size: 11.5px; padding: 6px 0 5px; border-radius: 15px; } .homebar { gap: 6px; } .play b { font-size: 24px; } .hero { padding-top: 22px; } }
+  @media (max-width: 600px) { .hb { width: auto; min-width: 60px; font-size: 12px; padding: 6px 7px 5px; border-radius: 15px; white-space: nowrap; } .homebar { gap: 6px; } .play b { font-size: 24px; } .hero { padding-top: 22px; }
+    .play { min-width: 0; width: 100%; padding: 12px 16px 12px 12px; } .play .ai { width: 48px; height: 48px; } .week { gap: 3px; } .week .d { width: 36px; } .week .d i { width: 28px; height: 28px; } }
   /* tiles: one height for every card (the lock note sits on the picture), a stamp on finished pictures */
   .tile .pic .locknote { position: absolute; left: 0; right: 0; bottom: 0; padding: 4px 6px 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: rgba(255,248,238,.94); border-top: 2px solid var(--ink); display: grid; gap: 3px; font-size: 12px; font-weight: 600; color: var(--ink2); }
   .tile .pic .locknote i { display: block; height: 6px; border-radius: 99px; background: #f1dfc8; border: 1.5px solid var(--ink); overflow: hidden; }
@@ -328,7 +331,7 @@
   .stamp svg { width: 17px; height: 17px; color: #c2476a; stroke-width: 2.8; }
   .chip small { font-weight: 500; color: var(--muted); margin-left: 4px; font-size: 12.5px; }
   /* ---- the café wall: striped wallpaper, framed puzzles on strings, a shelf with the café's things ---- */
-  #gallery { width: min(980px, calc(100vw - 20px)); height: min(760px, calc(100vh - 20px)); z-index: 8; }
+  #gallery { width: min(980px, calc(var(--vw) - 20px)); height: min(760px, calc(var(--vh) - 20px)); z-index: 8; }
   .wallscroll { flex: 1; overflow-y: auto; background: repeating-linear-gradient(90deg, #f7e3e7 0 26px, #fbefe9 26px 52px); border-top: 2.5px solid var(--ink); }
   .packs { display: flex; gap: 10px; padding: 14px 16px 6px; flex-wrap: wrap; }
   .pack { flex: 1 1 200px; background: var(--paper); border: 2.5px solid var(--ink); border-radius: 16px; padding: 8px 12px 10px; box-shadow: 0 3px 0 var(--edge); }
@@ -336,7 +339,15 @@
   .pack h4 { margin: 0 0 6px; display: flex; justify-content: space-between; font-size: 15px; color: var(--ink2); }
   .pack h4 small { color: var(--muted); font-weight: 600; }
   .pack .dots { display: flex; gap: 4px; flex-wrap: wrap; }
-  .pack .dots img { width: 30px; height: 30px; object-fit: cover; border-radius: 50%; border: 2px solid var(--ink); filter: grayscale(1) opacity(.35); }
+  .pack .dots img { width: 30px; height: 30px; object-fit: cover; border-radius: 50%; border: 2px solid var(--ink); }
+  .pack .dots img.sketch, .wall .slot .ph { filter: grayscale(1) contrast(1.9) brightness(1.18) sepia(.35) opacity(.55); }   /* a faint pencil sketch of the picture */
+  .pack.complete { background: #fff6d6; }
+  .wall .slot { cursor: pointer; }
+  .wall .slot .framed { border: 3px dashed rgba(122,74,46,.5); border-radius: 10px; background: rgba(255,253,248,.55); box-sizing: border-box; }
+  .wall .slot .ph { left: 8%; top: 9%; width: 84%; height: 82%; border-radius: 4px; }
+  .wall .slot:hover .framed { border-color: var(--ink); background: rgba(255,253,248,.85); }
+  .wall .slot .nail { opacity: .6; }
+  .wall .slot figcaption { opacity: .8; border-style: dashed; }
   .pack .dots img.got { filter: none; box-shadow: 0 0 0 2px var(--butter); }
   .wall { display: flex; flex-wrap: wrap; justify-content: center; gap: 34px 30px; padding: 30px 18px 10px; }
   .wall figure { position: relative; margin: 0; width: 210px; transform: rotate(var(--r, 0deg)); transform-origin: 50% -26px; }

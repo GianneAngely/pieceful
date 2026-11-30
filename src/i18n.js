@@ -48,6 +48,33 @@ export const ID = {
   "No loose edge pieces left.": "Tidak ada keping tepi yang lepas.", "No loose pieces to sort.": "Tidak ada keping lepas untuk diurutkan.", "The Colours tray is full.": "Tray Warna sudah penuh.",
   "Pastel café": "Kafe pastel", "Puzzle on the desk": "Puzzle di meja", "Sunny study desk": "Meja belajar cerah", "Craft desk": "Meja kerajinan", "Book stack cat": "Kucing di tumpukan buku", "Sewing corner": "Pojok jahit", "Trinket shelf": "Rak pernak-pernik", "Cake counter": "Etalase kue", "Cat barista": "Kucing barista", "Rainy window": "Jendela hujan", "Bakery shelf": "Rak roti",
   "Café terrace": "Teras kafe", "Pancake breakfast": "Sarapan panekuk", "Night café": "Kafe malam",
+
+  // co-op
+  "Your public table is open. Anyone in the lobby can join.": "Meja publikmu sudah buka. Siapa pun di lobi bisa gabung.",
+  "Your table is ready. Share the code {code}.": "Mejamu siap. Bagikan kode {code}.", "That code looks too short.": "Kodenya kependekan.",
+  "Joining table {code}…": "Gabung ke meja {code}…", "Nobody is at this table yet. They will see your puzzle when they join.": "Belum ada orang di meja ini. Mereka akan lihat puzzle-mu waktu gabung.",
+  "{name} left the table.": "{name} meninggalkan meja.", "{name} joined the table.": "{name} gabung ke meja.",
+  "You left the table. Your puzzle stays here.": "Kamu keluar dari meja. Puzzle-mu tetap di sini.", "Invite link copied.": "Link undangan disalin.",
+  "Open the list to look for public tables.": "Buka daftar untuk mencari meja publik.", "No public tables right now. Start one and friends can find it here.": "Belum ada meja publik. Buka satu, nanti teman bisa menemukannya di sini.",
+  "at the table": "di meja", "by": "oleh", "you": "kamu", "placed": "terpasang",
+  "Public table · listed in the lobby": "Meja publik · tampil di lobi", "Private table · only people with the code": "Meja privat · cuma yang punya kode",
+  "Copy this invite link": "Salin link undangan ini", "Cursor colour": "Warna kursor", "Guest": "Tamu", "Puzzle complete": "Puzzle selesai", "Puzzle tools": "Alat puzzle",
+  "Preview (P). Hold, or hold Space: see-through picture in the frame": "Pratinjau (P). Tahan, atau tahan Spasi: gambar tembus pandang di bingkai",
+  "Settings: sound, controls, accessibility": "Pengaturan: suara, kontrol, aksesibilitas", "The picture with its cut lines": "Gambar dengan garis potongnya", "Puzzle picture": "Gambar puzzle",
+  "Warm piano, morning café": "Piano hangat, kafe pagi", "Soft rain on the window": "Hujan lembut di jendela", "Quiet music box, late night": "Kotak musik pelan, larut malam",
+  "Easy lo-fi for focus": "Lo-fi santai buat fokus", "Lo-fi beats, desk lamp on": "Beat lo-fi, lampu meja nyala", "Sunny terrace, slow afternoon": "Teras cerah, sore santai", "made for Pieceful": "dibuat untuk Pieceful",
+  // credits
+  "Music": "Musik", "Art": "Gambar", "Tools": "Alat", "Made by Gianne Angely (Angel's Desk).": "Dibuat oleh Gianne Angely (Angel's Desk).",
+  "Café, Rainy day and Night owl: original tracks made in code for Pieceful.": "Café, Rainy day dan Night owl: lagu orisinal yang dibuat dengan kode untuk Pieceful.",
+  "The Cozy café and Desk life pictures: Gianne Angely, made with Google Flow.": "Gambar Kafe nyaman dan Meja kerja: Gianne Angely, dibuat dengan Google Flow.",
+  "Pictures from Angel's games: Cake Tower, Claw Friends, Owl Stare and Scaredy Bat art.": "Gambar dari game Angel: art Cake Tower, Claw Friends, Owl Stare dan Scaredy Bat.",
+  "The frame and the café wall shelf: Gianne Angely, made with Google Flow.": "Bingkai dan rak dinding kafe: Gianne Angely, dibuat dengan Google Flow.",
+  "Font: Fredoka (SIL Open Font License). Engine: Phaser 3 (MIT). Sound effects: made in code.": "Font: Fredoka (SIL Open Font License). Engine: Phaser 3 (MIT). Efek suara: dibuat dengan kode.",
+  "CC0 (public domain)": "CC0 (domain publik)",
+  // pictures
+  "Painting corner": "Pojok melukis", "Desk at night": "Meja di malam hari", "Cake Tower": "Cake Tower", "Claw Friends": "Claw Friends", "Scaredy Bat": "Scaredy Bat", "Owl Stare": "Owl Stare",
+  "Your photo": "Fotomu", "Pack complete!": "Pack lengkap!", "Play {name}": "Main {name}", "{name}: coming soon": "{name}: segera hadir",
+  "Next pack opens:": "Pack berikutnya terbuka:", "To fill": "Belum diisi",
 };
 let lang = "en";
 export const t = (s) => (lang === "id" ? ID[s] ?? s : s);

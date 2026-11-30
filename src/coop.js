@@ -7,6 +7,8 @@ const CODE_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 const COLORS = ["#e0607e", "#5b9bd5", "#5fb27a", "#e39b3b", "#9b6fd0", "#3fb0b0", "#d4644a", "#8a8f3a"];
 const NAMES = ["Latte", "Mocha", "Matcha", "Biscuit", "Muffin", "Honey", "Cocoa", "Peach", "Mochi", "Toffee", "Maple", "Berry"];
 const EMOTES = ["👋", "🎉", "❤️", "👀", "🙌", "☕"];
+import { t } from "./i18n.js";
+const f = (s, o) => t(s).replace(/\{(\w+)\}/g, (_, k) => o[k]);   // translated text with {placeholders}
 const $ = (id) => document.getElementById(id);
 const pref = (k, v) => { try { if (v === undefined) return localStorage.getItem(`puzzledesk.${k}`); localStorage.setItem(`puzzledesk.${k}`, v); } catch {} };
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -32,20 +34,20 @@ export const coop = {
     await this.leave();
     this.code = code5(); this.isPublic = isPublic;
     await this.enter();
-    this.toast(isPublic ? "Your public table is open. Anyone in the lobby can join." : `Your table is ready. Share the code ${this.code}.`);
+    this.toast(isPublic ? t("Your public table is open. Anyone in the lobby can join.") : f("Your table is ready. Share the code {code}.", { code: this.code }));
     if (isPublic) this.startAds();
     this.render();
   },
   async join(code) {
     code = String(code).trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
-    if (code.length < 4) { this.toast("That code looks too short."); return; }
+    if (code.length < 4) { this.toast(t("That code looks too short.")); return; }
     await this.leave();
     this.code = code; this.isPublic = false; this.wantState = true;
     await this.enter();
-    this.toast(`Joining table ${code}…`);
+    this.toast(f("Joining table {code}…", { code }));
     this.render();
     clearTimeout(this.lonely);
-    this.lonely = setTimeout(() => { if (this.room && !this.peers.size) this.toast("Nobody is at this table yet. They will see your puzzle when they join."); }, 15000);
+    this.lonely = setTimeout(() => { if (this.room && !this.peers.size) this.toast(t("Nobody is at this table yet. They will see your puzzle when they join.")); }, 15000);
   },
   async enter() {
     const { joinRoom } = await this.load();
@@ -69,7 +71,7 @@ export const coop = {
       placed: act("placed", (d, peer) => { const p = this.peers.get(peer); if (p) { p.placed = d.n; this.render(); } }),
     };
     room.onPeerJoin = (peer) => this.tx.hello({ ...this.me, placed: this.placedByMe }, peer);
-    room.onPeerLeave = (peer) => { const p = this.peers.get(peer); this.peers.delete(peer); p?.el?.remove(); if (p) this.toast(`${p.name} left the table.`); this.render(); };
+    room.onPeerLeave = (peer) => { const p = this.peers.get(peer); this.peers.delete(peer); p?.el?.remove(); if (p) this.toast(f("{name} left the table.", { name: p.name })); this.render(); };
     history.replaceState(null, "", `${location.pathname}?room=${this.code}${location.search.includes("mute") ? "&mute" : ""}`);
     document.body.classList.add("in-room");
   },
@@ -93,7 +95,7 @@ export const coop = {
       this.tx.hello({ ...this.me, placed: this.placedByMe });
     }
     if (!known) {
-      this.toast(`${this.peers.get(peer).name} joined the table.`);
+      this.toast(f("{name} joined the table.", { name: this.peers.get(peer).name }));
       if (this.wantState) { this.wantState = false; this.tx.need({}, peer); }
     }
     this.render();
@@ -186,12 +188,12 @@ export const coop = {
     if (!box) return;
     const now = Date.now(), list = [...this.ads.values()].filter((a) => now - a.seen < 13000 && a.code !== this.code);
     box.replaceChildren();
-    if (!this.lobby) { box.innerHTML = `<p class="hint">Open the list to look for public tables.</p>`; return; }
-    if (!list.length) { box.innerHTML = `<p class="hint">No public tables right now. Start one and friends can find it here.</p>`; return; }
+    if (!this.lobby) { box.innerHTML = `<p class="hint">${t("Open the list to look for public tables.")}</p>`; return; }
+    if (!list.length) { box.innerHTML = `<p class="hint">${t("No public tables right now. Start one and friends can find it here.")}</p>`; return; }
     for (const a of list) {
       const row = document.createElement("div"); row.className = "lobby-row";
-      row.innerHTML = `<span><b>${esc(a.title)}</b><small>${a.pieces | 0} pieces · ${a.players | 0} at the table · by ${esc(a.host)}</small></span>`;
-      const go = document.createElement("button"); go.className = "pill go"; go.textContent = "Join";
+      row.innerHTML = `<span><b>${esc(a.title)}</b><small>${a.pieces | 0} ${t("pieces")} · ${a.players | 0} ${t("at the table")} · ${t("by")} ${esc(a.host)}</small></span>`;
+      const go = document.createElement("button"); go.className = "pill go"; go.textContent = t("Join");
       go.onclick = () => { $("together").hidden = true; this.join(a.code); };
       row.append(go); box.append(row);
     }
@@ -211,10 +213,10 @@ export const coop = {
     $("coopPublic").onclick = () => this.create(true);
     $("coopJoin").onclick = () => this.join($("coopCode").value);
     $("coopCode").onkeydown = (e) => { if (e.key === "Enter") this.join($("coopCode").value); };
-    $("coopLeave").onclick = () => { this.leave(); this.toast("You left the table. Your puzzle stays here."); };
+    $("coopLeave").onclick = () => { this.leave(); this.toast(t("You left the table. Your puzzle stays here.")); };
     $("coopCopy").onclick = async () => {
       const link = `${location.origin}${location.pathname}?room=${this.code}`;
-      try { await navigator.clipboard.writeText(link); this.toast("Invite link copied."); } catch { prompt("Copy this invite link", link); }
+      try { await navigator.clipboard.writeText(link); this.toast(t("Invite link copied.")); } catch { prompt("Copy this invite link", link); }
     };
     $("togetherClose").onclick = () => { $("together").hidden = true; this.openLobby(false); };
     $("coopBarOpen").onclick = () => this.open();
@@ -231,8 +233,8 @@ export const coop = {
     for (const b of $("coopColors").children) b.classList.toggle("on", b.style.background === this.colorCss(this.me.color));
     if (!inRoom) return;
     $("coopCodeBig").textContent = this.code;
-    $("coopKind").textContent = this.isPublic ? "Public table · listed in the lobby" : "Private table · only people with the code";
-    const chip = (p, me) => `<li style="--c:${p.color}"><i></i>${esc(p.name)}${me ? " (you)" : ""}<small>${p.placed | 0} placed</small></li>`;
+    $("coopKind").textContent = t(this.isPublic ? "Public table · listed in the lobby" : "Private table · only people with the code");
+    const chip = (p, me) => `<li style="--c:${p.color}"><i></i>${esc(p.name)}${me ? ` (${t("you")})` : ""}<small>${p.placed | 0} ${t("placed")}</small></li>`;
     const all = [chip({ ...this.me, placed: this.placedByMe }, true), ...[...this.peers.values()].map((p) => chip(p, false))].join("");
     $("coopPlayers").innerHTML = all;
     $("coopBarCode").textContent = this.code;

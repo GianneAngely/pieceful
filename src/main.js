@@ -930,9 +930,8 @@ class Desk extends Phaser.Scene {
     this.fit(true, this.finishRect, ui.cardSpace(), 1500);   // after the card is filled in, so it can be measured
     if (!REDUCED && ui.opts.confetti) this.time.delayedCall(500, () => confetti());
     this.saveNow();
-    const before = ui.finishedCount ?? 0;
     lib.addToGallery({ ref: this.item.ref, title: this.item.title, game: this.item.game, pieces: this.puz.pieces.length, daily: this.daily ?? null,
-      ms: Math.round(this.clock.base), at: Date.now(), thumb: lib.thumb(this.puz.img) }).then((list) => { ui.galleryChanged(list); ui.unlocked(before, list.length); });
+      ms: Math.round(this.clock.base), at: Date.now(), thumb: lib.thumb(this.puz.img) }).then((list) => { ui.galleryChanged(list); ui.unlocked(list); });
     if (this.daily) ui.dailyDone(this.daily);
     progress.lifetime(this.puz.pieces.length);
   }
@@ -1138,6 +1137,15 @@ async function dailyPuzzle(day = dayKey()) {
   return { day, ref: pick.ref, title: pick.img.title, thumb: `packs/${pick.img.thumb ?? pick.img.src}`, n: DAILY_N, seed: h % 1e9 };
 }
 const DAILY_N = 36, FIRST_N = 24;
+// which packs are open: a pack opens once enough puzzles are finished (packs.json "unlock"), or when the pack before it is complete
+function packState(packs, gal) {
+  const done = new Set(gal.map((e) => e.ref)), out = new Map();
+  packs.forEach((p, k) => {
+    const got = p.images.filter((i) => done.has(`pack/${p.id}/${i.id}`)).length, prev = k > 0 ? out.get(packs[k - 1].id) : null;
+    out.set(p.id, { got, complete: got === p.images.length, open: !p.unlock || p.unlock <= gal.length || !!prev?.complete });
+  });
+  return out;
+}
 const streakText = (n) => (n === 1 ? t("1 day") : `${n} ${t("days in a row")}`);
 
 function newestSave(idb) {
@@ -1149,7 +1157,7 @@ function newestSave(idb) {
 }
 
 const tr = t;   // (inside Desk, `t` is often a tray)
-const applyLang = () => { setLang(ui.lang); if (!$("pickHero").hidden && !$("picker").hidden) ui.fillHome(null); ui.showSettings(); desk()?.labelTrays(); };
+const applyLang = () => { setLang(ui.lang); ui.showCredits(); if (!$("picker").hidden) ui.renderPicker(); if (!$("gallery").hidden) ui.openGallery(); if (!$("pickHero").hidden && !$("picker").hidden) ui.fillHome(null); ui.showSettings(); desk()?.labelTrays(); };
 
 // ---- first-move coach: a hand (no words) shows a piece going into the box, until the player has put one in ----
 const coach = {
@@ -1384,7 +1392,7 @@ const ui = {
     const id = this.lastTrack(), T = TRACKS[id], m = MOODS[id] ?? [];
     $("plCover").src = `packs/${m[0] ?? "cafe/storefront-thumb.webp"}`;
     $("plTitle").textContent = T.title;
-    $("plMood").textContent = T.credit ? `${m[1]} · ${T.credit.artist} · CC0` : `${m[1]} · made for Pieceful`;
+    $("plMood").textContent = T.credit ? `${t(m[1])} · ${T.credit.artist} · CC0` : `${t(m[1])} · ${t("made for Pieceful")}`;
     $("player").classList.toggle("playing", audio.track !== "off");
     $("player").classList.toggle("muted", audio.vol.music === 0);
     $("plPlay").setAttribute("aria-label", audio.track !== "off" ? "Pause" : "Play");
@@ -1424,15 +1432,16 @@ const ui = {
     const link = (href, text) => Object.assign(document.createElement("a"), { href, textContent: text, target: "_blank", rel: "noopener" });
     box.replaceChildren();
     add("h3", "Pieceful");
-    add("p", "Made by Gianne Angely (Angel's Desk).");
-    add("h3", "Music");
-    add("p", "Café, Rainy day and Night owl: original tracks made in code for Pieceful.");
-    for (const T of Object.values(TRACKS)) if (T.credit) add("p", `“${T.credit.title}” by ${T.credit.artist} — `, link(T.credit.url, "OpenGameArt"), " — CC0 (public domain)");
-    add("h3", "Art");
-    add("p", "The Cozy café and Desk life pictures: Gianne Angely, made with Google Flow.");
-    add("p", "Pictures from Angel's games: Cake Tower, Claw Friends, Owl Stare and Scaredy Bat art.");
-    add("h3", "Tools");
-    add("p", "Font: Fredoka (SIL Open Font License). Engine: Phaser 3 (MIT). Sound effects: made in code.");
+    add("p", t("Made by Gianne Angely (Angel's Desk)."));
+    add("h3", t("Music"));
+    add("p", t("Café, Rainy day and Night owl: original tracks made in code for Pieceful."));
+    for (const T of Object.values(TRACKS)) if (T.credit) add("p", `“${T.credit.title}” ${t("by")} ${T.credit.artist} — `, link(T.credit.url, "OpenGameArt"), ` — ${t("CC0 (public domain)")}`);
+    add("h3", t("Art"));
+    add("p", t("The Cozy café and Desk life pictures: Gianne Angely, made with Google Flow."));
+    add("p", t("The frame and the café wall shelf: Gianne Angely, made with Google Flow."));
+    add("p", t("Pictures from Angel's games: Cake Tower, Claw Friends, Owl Stare and Scaredy Bat art."));
+    add("h3", t("Tools"));
+    add("p", t("Font: Fredoka (SIL Open Font License). Engine: Phaser 3 (MIT). Sound effects: made in code."));
   },
   desk() {
     let p = {};
@@ -1550,7 +1559,7 @@ const ui = {
     const todayDone = progress.has(d.day), onTable = cur?.daily === d.day && !cur.finished;
     if (r && !(onTable)) {
       $("playTitle").textContent = t("Continue");
-      $("playSub").textContent = `${r.title} · ${r.count} ${t("pieces")}${r.pct ? ` · ${Math.round(r.pct * 100)}%` : ""}`;
+      $("playSub").textContent = `${t(r.title)} · ${r.count} ${t("pieces")}${r.pct ? ` · ${Math.round(r.pct * 100)}%` : ""}`;
     } else {
       this.homeResume = onTable;
       $("playTitle").textContent = t("Play");
@@ -1562,7 +1571,7 @@ const ui = {
     }
     if (!todayDone || r || onTable) this.homeNext = null;
     $("dailyBtn").hidden = !(r && !onTable) || todayDone;
-    $("dailyBtn").textContent = `${t("Today's puzzle")}: ${d.title}`;
+    $("dailyBtn").textContent = `${t("Today's puzzle")}: ${t(d.title)}`;
     // this week: Monday..Sunday, a stamp on every day whose daily puzzle is done
     const got = new Set(progress.get().days ?? []), now = new Date(), mon = new Date(now); mon.setDate(now.getDate() - ((now.getDay() + 6) % 7));
     const names = t("Mon Tue Wed Thu Fri Sat Sun").split(" "), week = $("week");
@@ -1636,8 +1645,8 @@ const ui = {
     }
     for (const pack of packs) {
       if (this.cat !== "all" && this.cat !== pack.id) continue;
-      const left = pack.unlock - finished;
-      for (const img of pack.images) tile(`pack/${pack.id}/${img.id}`, `packs/${img.thumb ?? img.src}`, img.title, left > 0 ? { done: finished, need: pack.unlock } : null);
+      const open = packState(packs, gal).get(pack.id).open;
+      for (const img of pack.images) tile(`pack/${pack.id}/${img.id}`, `packs/${img.thumb ?? img.src}`, img.title, open ? null : { done: finished, need: pack.unlock });
     }
   },
   // Step 2 "Preview & crop": the whole picture, a crop box (drag inside to move, drag a corner to resize) and inside it
@@ -1649,7 +1658,8 @@ const ui = {
     const iw = img.naturalWidth || img.width || 4, ih = img.naturalHeight || img.height || 3;
     if (this.cropRef !== this.choice || !this.crop) { this.cropRef = this.choice; this.crop = clampCrop({ x: 0, y: 0, w: 1, h: 1 }, iw, ih, "center"); }
     const cr = this.crop, pw = cr.w * iw, ph = cr.h * ih, { cols, rows } = gridFor(n, pw, ph);
-    const box = c.parentElement.getBoundingClientRect(), maxW = Math.max(200, box.width), maxH = Math.max(150, Math.min(innerHeight * 0.48, 460));
+    const Z = Number(getComputedStyle(document.documentElement).getPropertyValue("--z")) || 1;   // Large / Small text zooms the window
+    const maxW = Math.max(200, $("pickStep2").clientWidth - 40), maxH = Math.max(150, Math.min((innerHeight / Z) * 0.48, 460));
     const scale = Math.min(maxW / iw, maxH / ih), cssW = Math.round(iw * scale), cssH = Math.round(ih * scale), k = Math.min(DPR * 1.25, 2.5);
     c.style.width = `${cssW}px`; c.style.height = `${cssH}px`;
     c.width = Math.round(cssW * k); c.height = Math.round(cssH * k);
@@ -1717,38 +1727,43 @@ const ui = {
   // the café wall: every finished puzzle framed and hung on a string; collections (packs) with a stamp per picture on top
   async openGallery(fresh = false) {
     this.closeMenus(); $("done").hidden = true;
-    const list = await lib.gallery(), box = $("galList"), packs = await lib.loadPacks(), doneRefs = new Set(list.map((e) => e.ref));
+    const list = await lib.gallery(), box = $("galList"), packs = await lib.loadPacks(), doneRefs = new Set(list.map((e) => e.ref)), st = packState(packs, list);
+    // collections: one stamp per picture; a picture not done yet shows as a faint pencil sketch
     $("packList").replaceChildren(...packs.map((p) => {
-      const el = document.createElement("div"), n = p.images.filter((i) => doneRefs.has(`pack/${p.id}/${i.id}`)).length, locked = p.unlock > list.length;
-      el.className = "pack" + (locked ? " locked" : "");
-      el.innerHTML = `<h4><span></span><small>${n} / ${p.images.length}</small></h4><div class="dots"></div>`;
+      const el = document.createElement("div"), ps = st.get(p.id);
+      el.className = "pack" + (ps.open ? "" : " locked") + (ps.complete ? " complete" : "");
+      el.innerHTML = `<h4><span></span><small>${ps.got} / ${p.images.length}</small></h4><div class="dots"></div>`;
       el.querySelector("h4 span").textContent = t(p.title);
-      el.querySelector(".dots").append(...p.images.map((i) => Object.assign(document.createElement("img"), { src: `packs/${i.thumb ?? i.src}`, alt: i.title, title: i.title, loading: "lazy",
-        className: doneRefs.has(`pack/${p.id}/${i.id}`) ? "got" : "" })));
+      el.querySelector(".dots").append(...p.images.map((i) => Object.assign(document.createElement("img"), { src: `packs/${i.thumb ?? i.src}`, alt: t(i.title), title: t(i.title), loading: "lazy",
+        className: doneRefs.has(`pack/${p.id}/${i.id}`) ? "got" : "sketch" })));
       return el;
     }));
     box.replaceChildren();
-    const frame = (src, cap, k, extra) => {
-      const f = document.createElement("figure");
-      f.style.setProperty("--r", `${((hashStr(String(k)) % 7) - 3) * 0.8}deg`);
-      f.innerHTML = '<span class="nail"></span><span class="string"></span><div class="framed"><img class="ph" alt=""><img class="fr" src="assets/art/frame.webp" alt=""></div>';
-      if (src) f.querySelector(".ph").src = src; else f.classList.add("empty");
-      if (cap) { const c = document.createElement("figcaption"); c.append(...cap); f.append(c); }
-      if (extra) f.append(extra);
-      box.append(f);
-      return f;
-    };
-    if (!list.length) {
-      for (let k = 0; k < 3; k++) frame(null, null, k);
-      box.append(Object.assign(document.createElement("p"), { className: "emptynote", textContent: t("Finish a puzzle and it hangs here, framed.") }));
-    }
+    const hang = (k) => { const f = document.createElement("figure"); f.style.setProperty("--r", `${((hashStr(String(k)) % 7) - 3) * 0.8}deg`); box.append(f); return f; };
     list.forEach((e, k) => {
-      const sm = document.createElement("small");
+      const f = hang(e.at), sm = document.createElement("small"), c = document.createElement("figcaption");
+      f.innerHTML = '<span class="nail"></span><span class="string"></span><div class="framed"><img class="ph" alt=""><img class="fr" src="assets/art/frame.webp" alt=""></div>';
+      f.querySelector(".ph").src = e.thumb; f.querySelector(".ph").alt = t(e.title);
       sm.textContent = `${e.pieces} ${t("pieces")} · ${fmt(e.ms)} · ${new Date(e.at).toLocaleDateString(ui.lang === "id" ? "id-ID" : undefined)}`;
-      const f = frame(e.thumb, [t(e.title), sm], e.at, e.game ? gameLink(e.game) : null);
-      f.querySelector(".ph").alt = e.title;
+      c.append(t(e.title), sm); f.append(c);
+      if (e.game) f.append(gameLink(e.game));
       if (fresh && k === 0) f.classList.add("new");
     });
+    // an empty dashed slot for every picture still to do in the open packs: the wall is there to be filled
+    for (const p of packs) {
+      if (!st.get(p.id).open) continue;
+      for (const i of p.images) {
+        if (doneRefs.has(`pack/${p.id}/${i.id}`)) continue;
+        const f = hang(`${p.id}/${i.id}`), c = document.createElement("figcaption"), sm = document.createElement("small");
+        f.className = "slot";
+        f.innerHTML = '<span class="nail"></span><div class="framed"><img class="ph" alt="" loading="lazy"></div>';
+        f.querySelector(".ph").src = `packs/${i.thumb ?? i.src}`;
+        sm.textContent = t("To fill"); c.append(t(i.title), sm); f.append(c);
+        f.title = t(i.title);
+        f.onclick = () => this.start(`pack/${p.id}/${i.id}`, Number(pref("lastN")) || 48, { plain: true });
+        box.append(f);
+      }
+    }
     $("gallery").hidden = false;
   },
   galleryChanged(list) { this.finishedCount = list.length; $("galleryBtn").title = `${t("Café wall")} (${list.length})`; $("galCount").textContent = list.length ? String(list.length) : ""; },
@@ -1769,7 +1784,7 @@ const ui = {
     if (s.mystery) this.setPreview(false);
     $("count").value = String(s.count);
     $("previewTitle").textContent = s.item.title;
-    $("puzzleName").textContent = `${s.item.title} · ${s.puz.pieces.length} pieces`;
+    $("puzzleName").textContent = `${t(s.item.title)} · ${s.puz.pieces.length} ${t("pieces")}`;
     const c = document.createElement("canvas"), w = 640;
     c.width = w; c.height = Math.round(w * s.puz.H / s.puz.W);
     c.getContext("2d").drawImage(s.puz.img, 0, 0, c.width, c.height);
@@ -1779,7 +1794,7 @@ const ui = {
   },
   tick(s) { if (!$("timer").hidden) $("timer").textContent = fmt(s.elapsed()); },
   finished(s, ms) {
-    $("doneText").textContent = `${s.item.title} · ${s.puz.pieces.length} pieces · ${fmt(ms)}`;
+    $("doneText").textContent = `${t(s.item.title)} · ${s.puz.pieces.length} ${t("pieces")} · ${fmt(ms)}`;
     const st = s.stats, row = (icon, ...parts) => { const li = document.createElement("li"); li.innerHTML = ICONS[icon]; const p = document.createElement("span"); p.append(...parts); li.append(p); return li; };
     const B = (t) => Object.assign(document.createElement("b"), { textContent: t });
     $("doneStats").replaceChildren(
@@ -1796,12 +1811,14 @@ const ui = {
   },
 };
 // packs that opened with this finish: thumbnails and "Play it next" on the finish card
-ui.unlocked = async function (before, after) {
-  const packs = (await lib.loadPacks()).filter((p) => p.unlock > before && p.unlock <= after);
+ui.unlocked = async function (list) {
+  const all = await lib.loadPacks(), was = packState(all, list.slice(1)), now = packState(all, list);
+  const packs = all.filter((p) => !was.get(p.id).open && now.get(p.id).open), full = all.find((p) => !was.get(p.id).complete && now.get(p.id).complete);
+  if (full && !packs.length) { this.note(`${t("Pack complete!")} ${t(full.title)} ${now.get(full.id).got} / ${full.images.length}`); audio.play("edges"); }
   if (!packs.length) return;
   const el = $("doneUnlock"), imgs = packs.flatMap((p) => p.images.map((i) => ({ ref: `pack/${p.id}/${i.id}`, src: `packs/${i.thumb ?? i.src}` })));
   el.replaceChildren();
-  el.append(Object.assign(document.createElement("span"), { textContent: `${t("Unlocked")}: ${packs.map((p) => t(p.title)).join(", ")}` }));
+  el.append(Object.assign(document.createElement("span"), { textContent: `${full ? `${t("Pack complete!")} ` : ""}${t("Unlocked")}: ${packs.map((p) => t(p.title)).join(", ")}` }));
   const th = document.createElement("span"); th.className = "thumbs";
   th.append(...imgs.slice(0, 4).map((i) => Object.assign(document.createElement("img"), { src: i.src, alt: "" })));
   const go = Object.assign(document.createElement("button"), { className: "pill go", textContent: t("Play it next") });
@@ -1816,7 +1833,7 @@ ui.refitDone = () => { const d = desk(); if (d?.finished && !d.replaying && d.fi
 // "Next picture": the next picture in the same pack that is not finished yet (or simply the next one), same piece count
 ui.nextRef = async function (from) {
   const [, packId, imgId] = (from ?? pref("lastRef") ?? DEFAULT_REF).split("/"), packs = await lib.loadPacks(), gal = await lib.gallery(), doneRefs = new Set(gal.map((e) => e.ref));
-  const open = packs.filter((p) => p.unlock <= gal.length).flatMap((p) => p.images.map((i) => ({ ref: `pack/${p.id}/${i.id}`, title: i.title })));
+  const st = packState(packs, gal), open = packs.filter((p) => st.get(p.id).open).flatMap((p) => p.images.map((i) => ({ ref: `pack/${p.id}/${i.id}`, title: i.title })));
   const at = Math.max(0, open.findIndex((o) => o.ref === `pack/${packId}/${imgId}`));
   const order = [...open.slice(at + 1), ...open.slice(0, at + 1)], next = order.find((o) => !doneRefs.has(o.ref)) ?? order[0];
   return { ...next, n: Number(pref("lastN")) || 48 };
@@ -1978,9 +1995,9 @@ const ICONS = {
 };
 // "Play Cake Tower" for pictures from Angel's games (a link only once the game has a public page)
 function gameLink(g) {
-  if (!g.url) { const t = document.createElement("span"); t.className = "game"; t.textContent = `${g.name}: coming soon`; return t; }
+  if (!g.url) { const el = document.createElement("span"); el.className = "game"; el.textContent = t("{name}: coming soon").replace("{name}", g.name); return el; }
   const a = document.createElement("a"); a.className = "game"; a.href = g.url; a.target = "_blank"; a.rel = "noopener";
-  a.textContent = `Play ${g.name}`;
+  a.textContent = t("Play {name}").replace("{name}", g.name);
   return a;
 }
 const fmt = (ms) => { const t = Math.round(ms / 1000); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`; };
@@ -1990,6 +2007,7 @@ const desk = () => game?.scene.getScene("desk");
 
 ui.init();
 setLang(ui.lang);
+ui.showCredits();
 $("togetherBtn").onclick = () => coop.open();
 coop.init({
   desk: () => desk(),
