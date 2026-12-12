@@ -178,7 +178,8 @@ function trayRects(puz, portrait) {
       out.push({ name: TRAYS[2][0], x0: -rim + half + g, x1: W + rim, y0: y0 + h + g * 1.4, y1: y0 + h + g * 1.4 + h2 });
     }
   }
-  for (const t of out) { const r = trayRim(t.x1 - t.x0, t.y1 - t.y0); Object.assign(t, { ix0: t.x0 + r, iy0: t.y0 + r, ix1: t.x1 - r, iy1: t.y1 - r }); }
+  const r = Math.min(...out.map((t) => trayRim(t.x1 - t.x0, t.y1 - t.y0)));   // one rim for all trays, so their wooden edges line up
+  for (const t of out) Object.assign(t, { ix0: t.x0 + r, iy0: t.y0 + r, ix1: t.x1 - r, iy1: t.y1 - r });
   return out;
 }
 // slots in tray t for n pieces: the grid (rows x cols) that overlaps the pieces least, spread over the whole tray
@@ -309,7 +310,7 @@ class Desk extends Phaser.Scene {
     this.input.on("pointermove", (p) => { const w = this.toWorld(p.x, p.y); coop.cursor(w.x, w.y); this.move(p); });
     this.input.on("pointerup", (p) => this.up(p));
     this.input.on("pointerupoutside", (p) => this.up(p));
-    this.input.on("wheel", (p, _o, _dx, dy) => this.zoomAt(p.x, p.y, Math.exp(-dy * 0.0015)));
+    this.input.on("wheel", (p, _o, _dx, dy) => this.zoomTo(p.x, p.y, Math.exp(-dy * 0.0015)));
     this.scale.on("resize", () => this.fit(false));
 
     // play clock: pauses while the tab is hidden; survives reloads through the save
@@ -479,16 +480,17 @@ class Desk extends Phaser.Scene {
     for (let i = 0; i < b.x.length; i++) { x0 = Math.min(x0, b.x[i]); y0 = Math.min(y0, b.y[i]); x1 = Math.max(x1, b.x[i] + cw); y1 = Math.max(y1, b.y[i] + ch); }
     return { x0: x0 - pad * 1.2, y0: y0 - pad * 1.2, x1: x1 + pad * 1.2, y1: y1 + pad * 1.2 };
   }
-  fitZoom(rect = this.tableRect(), below = 0) {
+  fitZoom(rect = this.tableRect(), below = 0, right = 0) {
     const cam = this.cameras.main, n = this.insets();
-    return Math.min((cam.width - n.left - n.right) / (rect.x1 - rect.x0), (cam.height - n.top - Math.max(n.bottom, below * DPR)) / (rect.y1 - rect.y0));
+    return Math.min((cam.width - n.left - Math.max(n.right, right * DPR)) / (rect.x1 - rect.x0), (cam.height - n.top - Math.max(n.bottom, below * DPR)) / (rect.y1 - rect.y0));
   }
   zoomRange() { const f = this.fitZoom(); return [f * 0.5, Math.max(f * 2.5, (260 * DPR) / this.puz.cw)]; }
-  // `below`: screen px kept free at the bottom (the finish card), so the picture sits above it
-  fit(animate, rect = this.tableRect(), below = 0, ms = 700) {
-    const cam = this.cameras.main, n = this.insets(), bot = Math.max(n.bottom, below * DPR), z = this.fitZoom(rect, below);
-    this.stopGlide();
-    const cx = (rect.x0 + rect.x1) / 2 - (n.left - n.right) / (2 * z), cy = (rect.y0 + rect.y1) / 2 - (n.top - bot) / (2 * z);
+  // `card`: screen px kept free for the finish card, at the bottom ({ below }) or on the right on landscape phones ({ right }),
+  // so the picture sits beside it
+  fit(animate, rect = this.tableRect(), card = {}, ms = 700) {
+    const { below = 0, right = 0 } = card, cam = this.cameras.main, n = this.insets(), bot = Math.max(n.bottom, below * DPR), rgt = Math.max(n.right, right * DPR), z = this.fitZoom(rect, below, right);
+    this.stopGlide(); this.tweens.killTweensOf(cam); this.wz = null;   // a newer fit wins over one still on its way (or a wheel zoom)
+    const cx = (rect.x0 + rect.x1) / 2 - (n.left - rgt) / (2 * z), cy = (rect.y0 + rect.y1) / 2 - (n.top - bot) / (2 * z);
     if (!animate || REDUCED) { cam.setZoom(z); cam.centerOn(cx, cy); this.syncAll(); return; }
     this.tweens.add({ targets: cam, zoom: z, scrollX: cx - cam.width / 2, scrollY: cy - cam.height / 2, duration: ms, ease: "Sine.easeInOut" });
   }
@@ -507,6 +509,19 @@ class Desk extends Phaser.Scene {
     const after = this.toWorld(sx, sy);
     cam.scrollX += before.x - after.x; cam.scrollY += before.y - after.y;
   }
+  // wheel and keys: the zoom eases toward its target over a few frames (smooth, like tanggle) instead of jumping
+  zoomTo(sx, sy, factor) {
+    const [lo, hi] = this.zoomRange(), z = Phaser.Math.Clamp((this.wz?.z ?? this.cameras.main.zoom) * factor, lo, hi);
+    if (REDUCED) { this.zoomAt(sx, sy, z / this.cameras.main.zoom); return; }
+    this.wz = { x: sx, y: sy, z };
+  }
+  easeZoom(dt) {
+    const w = this.wz, cam = this.cameras.main;
+    if (!w) return;
+    const near = Math.abs(w.z / cam.zoom - 1) < 0.002;
+    this.zoomAt(w.x, w.y, near ? w.z / cam.zoom : Math.pow(w.z / cam.zoom, Math.min(1, dt / 70)));
+    if (near) this.wz = null;
+  }
 
   // ---- pieces ----
   // A lifted group draws a little bigger around the pointer, with a larger, softer shadow (this.lift.k = scale, .h = height 0..1).
@@ -516,6 +531,8 @@ class Desk extends Phaser.Scene {
       const L = this.lift?.set.has(m) ? this.lift : null, k = L ? L.k : 1, h = L ? L.h : 0;
       const off = ((3 + 18 * h) * DPR) / z, th = Math.min(Math.max(Math.min(this.puz.cw, this.puz.ch) * 0.045, (1.6 * DPR) / z), (4.5 * DPR) / z) * (1 + 0.4 * h);
       let x = b.x[m] - pad, y = b.y[m] - pad;
+      const o = this.slide?.off.get(m);
+      if (o) { x += o[0] * (1 - this.slide.t); y += o[1] * (1 - this.slide.t); }
       if (L) { x = L.ax + (x - L.ax) * k; y = L.ay + (y - L.ay) * k; }
       const hx = (this.puz.cw / 2 + pad) * k, hy = (this.puz.ch / 2 + pad) * k, ang = this.rotAngle(m);   // turned around the cell centre
       this.sprites[m].setOrigin(0.5).setPosition(x + hx, y + hy).setScale(k).setAngle(ang);
@@ -538,6 +555,16 @@ class Desk extends Phaser.Scene {
       onComplete: () => { this.turning = null; this.sync(i); } });
     this.saveSoon();
   }
+  // a snap does not jump: the pieces that moved slide the last few px into place (like tanggle)
+  slideIn(i, px, py) {
+    this.endSlide();
+    const off = new Map();
+    for (const k of group(this.board, i)) { const dx = px[k] - this.board.x[k], dy = py[k] - this.board.y[k]; if (dx || dy) off.set(k, [dx, dy]); }
+    if (!off.size || REDUCED) return;
+    const S = this.slide = { i, off, t: 0 };
+    this.tweens.add({ targets: S, t: 1, duration: 110, ease: "Cubic.easeOut", onUpdate: () => this.sync(S.i), onComplete: () => { if (this.slide === S) { this.slide = null; this.sync(S.i); } } });
+  }
+  endSlide() { const S = this.slide; if (!S) return; this.tweens.killTweensOf(S); this.slide = null; this.sync(S.i); }
   endLift() {
     const L = this.lift;
     if (!L) return;
@@ -678,6 +705,13 @@ class Desk extends Phaser.Scene {
     audio.play("pick");
     this.pocketFollow(p);
   }
+  pocketSweep(p) {
+    const w = this.toWorld(p.x, p.y), i = this.hit(w.x, w.y);
+    if (i < 0 || group(this.board, i).length > 1 || this.lockedGroup(i) || this.pocket.length >= POCKET_MAX) return;
+    this.pocket.push(i);
+    this.raise(i);
+    audio.play("pick");
+  }
   pocketFollow(p) {
     const w = this.toWorld(p.x, p.y), { cw, ch } = this.puz, b = this.board, k = 0.42;
     this.pocket.forEach((i, n) => { b.x[i] = w.x + cw * (0.35 + n * k) - cw / 2; b.y[i] = w.y + ch * (0.35 + (n % 2) * 0.18) - ch / 2; this.sync(i); });
@@ -762,6 +796,7 @@ class Desk extends Phaser.Scene {
   stopGlide() { this.glideTw?.remove(); this.glideTw = null; }
   down(p) {
     this.stopGlide();   // a new touch stops the table gliding
+    this.endSlide();
     if (this.finished) return;
     if (p.rightButtonDown()) { this.pocketToggle(p); return; }
     if (this.pocket.length && !p.wasTouch) {        // pocket: a left click on empty table puts the carried pieces down here
@@ -822,7 +857,8 @@ class Desk extends Phaser.Scene {
       if (this.lift) { this.lift.ax = w.x; this.lift.ay = w.y; }
       this.sync(d.i);
       coop.dragging(d.i, this.board.x[d.i], this.board.y[d.i]);
-    } else if (this.pocket.length && !this.drag) this.pocketFollow(p);
+    } else if (!this.drag && p.rightButtonDown() && !this.pinch) { this.pocketSweep(p); this.pocketFollow(p); }   // hold right and sweep: pick up several
+    else if (this.pocket.length && !this.drag) this.pocketFollow(p);
     if (this.pan && p.id === this.pan.id && !this.pinch) {
       const nx = this.pan.sx - (p.x - this.pan.x) / cam.zoom, ny = this.pan.sy - (p.y - this.pan.y) / cam.zoom, now = performance.now(), dt = Math.max(1, now - (this.pan.t ?? now - 16));
       this.pan.vx = (nx - cam.scrollX) / dt; this.pan.vy = (ny - cam.scrollY) / dt; this.pan.t = now;
@@ -866,7 +902,7 @@ class Desk extends Phaser.Scene {
   settle(i, tol, mine) {
     const b = this.board, carried = group(b, i).length;   // the pieces that were put down (before they join anything)
     this.rec?.ev.push(["d", i, R1(b.x[i]), R1(b.y[i]), R1(tol)]);
-    const fixed = (k) => this.locked(k), turned = (k) => this.rot[k] !== 0;
+    const fixed = (k) => this.locked(k), turned = (k) => this.rot[k] !== 0, px = b.x.slice(), py = b.y.slice();
     let joined = snap(b, i, tol, fixed, turned);
     // into the frame: any piece of the group close to its spot in the picture pulls the group in and locks it
     let framed = false;
@@ -882,6 +918,7 @@ class Desk extends Phaser.Scene {
     if (joined || framed) {
       if (this.lockedGroup(i)) { for (const k of group(b, i)) { this.sides[k].setDepth(-1e6 - 1); this.sprites[k].setDepth(-1e6 + k); this.shadows[k].setDepth(-1e6 + k); } }   // framed pieces lie under the loose ones
       else this.raise(i);
+      this.slideIn(i, px, py);
       if (mine) this.liftTo(1, 0, 70, "Sine.easeIn", () => this.liftTo(1.03, 0.1, 80, "Sine.easeOut", () => this.liftTo(1, 0, 160, "Back.easeOut")));
       if (!REDUCED) {
         this.sparks.explode(joined >= 6 ? 16 : 9, cx, cy);
@@ -1060,6 +1097,7 @@ class Desk extends Phaser.Scene {
       const ex = p.x < m ? -1 : p.x > cam.width - m ? 1 : 0, ey = p.y < m ? -1 : p.y > cam.height - m ? 1 : 0;
       if (ex || ey) { cam.scrollX += ex * v; cam.scrollY += ey * v; this.move(p); }
     }
+    this.easeZoom(dt);
     if (this.cameras.main.zoom !== this.shadowZoom) this.syncAll();
     ui.tick(this);
     coop.frame(this);
@@ -1298,6 +1336,15 @@ const ui = {
       if (this.binding) return;
       const id = Object.keys(this.keys).find((k) => this.keys[k] && this.keys[k] === e.key.toLowerCase());
       if (id) { e.preventDefault(); $(KEY_ACTIONS[id][1]).click(); }
+    });
+    // arrows move the table, + / − zoom (held keys repeat), like tanggle's movement keys
+    addEventListener("keydown", (e) => {
+      const d = desk(), pan = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key], zoom = { "+": 1, "=": 1, "-": -1, "_": -1 }[e.key];
+      if ((!pan && !zoom) || e.metaKey || e.ctrlKey || e.altKey || e.target.closest?.("input, select, textarea") || !d || d.finished || this.binding || document.querySelector(".modal:not([hidden])")) return;
+      e.preventDefault();
+      const cam = d.cameras.main;
+      if (zoom) d.zoomTo(cam.width / 2, cam.height / 2, zoom > 0 ? 1.2 : 1 / 1.2);
+      else d.tweens.add({ targets: cam, scrollX: cam.scrollX + pan[0] * 90 * DPR / cam.zoom, scrollY: cam.scrollY + pan[1] * 90 * DPR / cam.zoom, duration: REDUCED ? 0 : 140, ease: "Sine.easeOut" });
     });
     $("previewBtn").onclick = () => { this.closeMenus(); this.setPreview($("preview").hidden); };
     $("previewClose").onclick = () => this.setPreview(false);
@@ -1810,7 +1857,7 @@ const ui = {
     $("doneGame").replaceChildren(...(s.item.game ? [gameLink(s.item.game)] : []));
     $("replayBtn").hidden = !s.rec?.ev.length;
     $("doneUnlock").hidden = true;
-    setTimeout(() => { if ($("warn").hidden && $("gallery").hidden && $("picker").hidden) { $("done").hidden = false; this.refitDone(); } }, 900);
+    setTimeout(() => { if ($("warn").hidden && $("gallery").hidden && $("picker").hidden) { $("done").hidden = false; document.body.classList.add("done-up"); this.refitDone(); } }, 900);
   },
 };
 // packs that opened with this finish: thumbnails and "Play it next" on the finish card
@@ -1848,12 +1895,17 @@ ui.nextPicture = async function () {
 ui.dailyDone = (day) => { if (day === dayKey()) progress.dailyDone(day); };
 ui.cheer = () => { for (const c of document.querySelectorAll(".cup")) { c.classList.remove("cheer"); void c.offsetWidth; c.classList.add("cheer"); } };
 // screen px the finish card takes at the bottom (it is measured while hidden), so the finished picture stays in view above it
+// On a desktop the card is centred under the picture, which sits right of the rail
 ui.cardSpace = () => {
-  const c = $("done"), was = c.hidden;
-  c.style.visibility = "hidden"; c.hidden = false;
-  const top = c.getBoundingClientRect().top;
+  const c = $("done"), was = c.hidden, n = desk()?.insets();
+  c.style.visibility = "hidden"; c.hidden = false; c.style.marginLeft = "";
+  if (n && !PHONE) {   // as far as the screen allows (the card never leaves it); margins count in the card's own zoomed px
+    const zoom = parseFloat(getComputedStyle(c).zoom) || 1, w = c.offsetWidth * zoom, room = Math.max(0, (innerWidth - w) / 2 - 8);   // offsetWidth: not shrunk by the pop-in animation
+    c.style.marginLeft = `${Phaser.Math.Clamp((n.left - n.right) / 2 / DPR, -room, room) / zoom}px`;
+  }
+  const r = c.getBoundingClientRect();
   c.hidden = was; c.style.visibility = "";
-  return innerHeight - top + 16;
+  return SIDE_CARD.matches ? { right: innerWidth - r.left + 12 } : { below: innerHeight - r.top + 16 };
 };
 // ---- the café rail (Angel's pick, option A) ----
 // Desktop: a rail on the left with a latte cup that fills as pieces go into the frame, then the tools in labelled groups.
@@ -1862,6 +1914,7 @@ ui.cardSpace = () => {
 const SHORT = { togetherBtn: "Together", new: "Home", galleryBtn: "Café wall", organizeBtn: "Organize", previewBtn: "Peek", deskBtn: "Table", settingsBtn: "Settings", fullBtn: "Full screen",
   quickTidy: "Tidy", quickEdges: "Edges", quickColours: "Colours", moreBtn: "More" };
 const PHONE = matchMedia("(max-width: 700px), (max-height: 500px)").matches;   // phones, portrait or landscape
+const SIDE_CARD = matchMedia("(max-height: 500px)");   // landscape phones: the finish card stands right of the picture
 function initRail() {
   document.body.classList.add(PHONE ? "rail-phone" : "rail-desk");
   new MutationObserver(() => document.body.classList.toggle("done-up", !$("done").hidden && $("done").style.visibility !== "hidden"))

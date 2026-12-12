@@ -27,4 +27,4 @@ npm test
 npm run zip
 ```
 
-`npm run zip` writes `itch/pieceful-web.zip`. Full player-flow check with 400% crops: `node tools/finalcheck.mjs desktop|phone|tablet` (writes `report/final-1130/`). Other headless checks: `tools/solve.mjs`, `tools/m2check.mjs`, `tools/m3check.mjs`, `tools/zipcheck.mjs` (Chrome runs with `--mute-audio`). Plan and progress: [PLAN.md](PLAN.md), [REPORT.md](REPORT.md).
+`npm run zip` writes `itch/pieceful-web.zip`. Full player-flow check with 400% crops: `node tools/finalcheck.mjs desktop|phone|landscape|tablet [outDir]` (default `report/final-1130/`; the 12 Dec check is in `report/final-1212/`). Other headless checks: `tools/solve.mjs`, `tools/m2check.mjs`, `tools/m3check.mjs`, `tools/zipcheck.mjs` (Chrome runs with `--mute-audio`). Plan and progress: [PLAN.md](PLAN.md), [REPORT.md](REPORT.md).

@@ -298,7 +298,7 @@
   @keyframes flyin { from { transform: translate(var(--dx), var(--dy)) rotate(var(--r)); opacity: 0; } 60% { opacity: 1; } to { transform: none; opacity: 1; } }
   #logo.settle .lt { animation: snapin .32s ease-out both; animation-delay: calc(var(--k) * 40ms); }
   @keyframes snapin { 0% { transform: scale(1); } 45% { transform: scale(1.12) translateY(-3px); } 100% { transform: none; } }
-  .playrow { display: flex; flex-direction: column; align-items: center; gap: 10px; margin: 6px 0 8px; }
+  .playrow { display: flex; flex-direction: column; align-items: center; gap: 10px; margin: 6px 0 var(--s3); }   /* clear of the button's drop shadow and today's ring */
   .play { display: flex; justify-content: center; gap: var(--s3); align-items: center; text-align: left; min-width: min(360px, 86vw); padding: var(--s3) var(--s4);
     border: 3px solid var(--ink); border-radius: 26px; background: var(--pink); box-shadow: 0 6px 0 var(--edge), 0 14px 30px rgba(50,25,8,.16); transition: transform .12s ease, box-shadow .12s ease; }
   .play:hover { transform: translateY(-2px); box-shadow: 0 8px 0 var(--edge), 0 18px 34px rgba(50,25,8,.2); }
@@ -405,7 +405,7 @@
   .cup.cheer svg { animation: cheer .7s cubic-bezier(.3,1.6,.5,1); }
   @keyframes cheer { 0% { transform: scale(1); } 40% { transform: scale(1.25) rotate(-6deg); } 100% { transform: none; } }
   .no-trays #quickEdges, .no-trays #quickColours, .no-trays #orgEdges, .no-trays #orgColours { display: none !important; }
-  @media (pointer: coarse) { .menu .item kbd { display: none; } }
+  @media (pointer: coarse) { .menu .item kbd, .keys .kb { display: none; } }
   /* text size (Settings > Display) */
   html[data-size="s"] :is(.modal, #done, .dock, .card, .hud, .toast) { zoom: .9; }
   html[data-size="l"] :is(.modal, #done, .dock, .card, .hud, .toast) { zoom: 1.15; }
@@ -513,7 +513,8 @@
     <div><button class="pill" id="keysReset">Default keys</button></div>
     <b class="sub">Mouse and touch</b>
     <dl class="keys"><dt>Drag</dt><dd>Move a piece, or the table</dd><dt>Wheel / pinch</dt><dd>Zoom</dd>
-      <dt>Right-click</dt><dd>Pocket: carry up to 5 pieces with the cursor; click the table to put them down</dd></dl>
+      <dt class="kb">Arrows · + −</dt><dd class="kb">Move the table · zoom</dd>
+      <dt>Right-click</dt><dd>Pocket: carry up to 5 pieces with the cursor (hold and sweep to pick several); click the table to put them down</dd></dl>
   </div>
   <div class="panelbody" data-panel="access" hidden>
     <b class="sub">Language</b>
