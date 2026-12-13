@@ -1,10 +1,11 @@
 // Final check 30 Nov (muted, headless, real mouse/touch): the whole player flow and every audit defect, with 400% zoom crops.
-// node tools/finalcheck.mjs desktop|phone|landscape|tablet [outDir]  -> <outDir>/<kind>-*.png + <kind>-log.json (default report/final-1130)
+// node tools/finalcheck.mjs desktop|phone|landscape|tablet|<W>x<H> [outDir]  -> <outDir>/<kind>-*.png + <kind>-log.json (default report/final-1130)
 import { writeFileSync, mkdirSync } from "node:fs";
 import { launch, sleep } from "./cdp.mjs";
 const kind = process.argv[2] || "desktop", out = process.argv[3] || "report/final-1130";
 mkdirSync(out, { recursive: true });
-const vp = { desktop: { width: 1440, height: 900 }, phone: { width: 390, height: 844, mobile: true }, landscape: { width: 844, height: 390, mobile: true }, tablet: { width: 820, height: 1180, mobile: true } }[kind];
+const vp = { desktop: { width: 1440, height: 900 }, phone: { width: 390, height: 844, mobile: true }, landscape: { width: 844, height: 390, mobile: true }, tablet: { width: 820, height: 1180, mobile: true } }[kind]
+  ?? (([width, height]) => ({ width, height }))(kind.split("x").map(Number));   // a desktop window size, e.g. 1280x620 (a laptop browser that is not full screen)
 const t = await launch({ ...vp, root: process.cwd() });
 const log = {}, shot = (n) => t.shot(`${out}/${kind}-${n}.png`);
 // 400%: a CSS-px clip captured at 4 device px per CSS px

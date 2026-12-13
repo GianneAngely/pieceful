@@ -53,7 +53,7 @@
 
   /* ---- dropdown menus under the toolbar ---- */
   .menu { position: fixed; z-index: 5; background: var(--cream); border: 2.5px solid var(--ink); border-radius: 16px; padding: var(--s2);
-    box-shadow: 0 5px 0 rgba(122,74,46,.22), 0 16px 36px rgba(50,25,8,.3); }
+    box-shadow: 0 5px 0 rgba(122,74,46,.22), 0 16px 36px rgba(50,25,8,.3); max-height: calc(var(--vh) - 40px); overflow-y: auto; }   /* (plus padding and border) never past the bottom of a short screen */
   .menu .item { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 6px 10px; border: 0; border-radius: 10px; background: transparent; text-align: left; font-size: 15px; }
   .menu .item:hover { background: #fff; }
   .menu .item svg { width: 22px; height: 22px; flex: none; }
@@ -114,8 +114,10 @@
   .foot { display: flex; gap: var(--s2) var(--s3); align-items: center; padding: var(--s3); border-top: 2px dashed #e7d3b8; flex-wrap: wrap; }
   #pickStep1 > .foot { justify-content: center; }
   .foot .go { margin-left: auto; }
-  #pickStep2 { display: flex; flex-direction: column; min-height: 0; flex: 1; overflow-y: auto; }
-  .opts { display: grid; gap: 12px; padding: 4px 18px 14px; justify-items: center; }
+  #pickStep2 { display: flex; flex-direction: column; min-height: 0; flex: 1; }
+  /* the options scroll, Back / Start stay in view below them */
+  .opts { display: grid; gap: 12px; padding: 4px 18px 14px; justify-items: center; overflow-y: auto; min-height: 0; flex: 1 1 auto; }
+  .optside { display: grid; gap: 12px; justify-items: center; width: 100%; }
   .opts h3 { margin: 0; font-size: 18px; }
   .cutwrap { width: 100%; display: grid; place-items: center; }
   #cutCanvas { border-radius: 3px; box-shadow: 0 4px 12px rgba(50,25,8,.28); display: block; }
@@ -126,6 +128,13 @@
   .rangebox { flex: 1; }
   .modes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 18px; width: min(560px, 100%); }
   @media (max-width: 600px) { .modes { grid-template-columns: 1fr; } }
+  /* wide but short windows (a laptop browser that is not full screen, a phone on its side): picture left, options right */
+  @media (min-aspect-ratio: 5/4) and (max-height: 760px) {
+    .opts { grid-template-columns: minmax(0, 1.35fr) minmax(250px, 1fr); align-items: center; column-gap: var(--s4); }
+    .opts h3 { grid-column: 1 / -1; }
+    .optside .modes { grid-template-columns: 1fr; }
+  }
+  @media (max-height: 500px) { #picker:not(.home) .steps { display: none; } #picker:not(.home) > .head, #pickStep2 > .foot { padding: var(--s2) var(--s3); } .cutwrap { padding: 0; } }
   #cutCanvas { touch-action: none; cursor: move; }
   .ends { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); margin-top: -2px; }
   .pct { color: var(--muted); font-weight: 500; }
@@ -223,7 +232,6 @@
   .stats li svg { width: 26px; height: 26px; flex: none; color: #c2476a; }
   .stats li b { color: var(--ink2); }
   #done .row { display: flex; justify-content: center; gap: 10px; padding: 12px 18px 4px; flex-wrap: wrap; }
-  #replayBtn { background: var(--butter); }
   #done .foot { margin-top: var(--s2); padding: var(--s2) var(--s3); background: #f7ead8; border-top: 2.5px solid var(--ink); justify-content: space-between; border-radius: 0 0 17px 17px; }
   #doneText { font-size: 14px; font-weight: 600; margin: 0; }
   #doneGame { margin: 0; }
@@ -323,7 +331,14 @@
   .hb { display: grid; justify-items: center; gap: 3px; width: 82px; padding: 8px 2px 6px; border: 2.5px solid var(--ink); border-radius: 18px; background: var(--paper); box-shadow: 0 3px 0 var(--edge); font-size: 13.5px; }
   .hb svg { width: 26px; height: 26px; }
   .hb:hover { background: #fff; transform: translateY(-1px); }
-  .hb.off { opacity: .6; }
+  .hero { position: relative; }
+  .homecorner { position: absolute; top: var(--s3); right: var(--s3); display: flex; gap: var(--s2); }
+  .cb { width: 44px; height: 44px; padding: 0; border-radius: 50%; display: grid; place-items: center; border: 2.5px solid var(--ink); background: var(--paper); box-shadow: 0 3px 0 var(--edge); }
+  .cb svg { width: 24px; height: 24px; }
+  .cb:hover { background: #fff; transform: translateY(-1px); }
+  .cb .slash { display: none; }
+  .cb.off { background: #f1e6d8; } .cb.off .slash { display: block; }
+  @media (max-width: 600px) { .homecorner { top: var(--s2); left: var(--s2); right: var(--s2); justify-content: space-between; pointer-events: none; } .cb { pointer-events: auto; } }   /* phones: one each side of the logo */
   @media (max-width: 600px) { .hb { width: auto; min-width: 60px; font-size: 12px; padding: 6px 7px 5px; border-radius: 15px; white-space: nowrap; } .homebar { gap: 6px; } .play b { font-size: 24px; } .hero { padding-top: 22px; }
     .play { min-width: 0; width: 100%; padding: var(--s3); } .play .ai { width: 48px; height: 48px; } .week { gap: 3px; } .week .d { width: 36px; } .week .d i { width: 28px; height: 28px; } }
   /* tiles: one height for every card (the lock note sits on the picture), a stamp on finished pictures */
@@ -406,6 +421,17 @@
   @keyframes cheer { 0% { transform: scale(1); } 40% { transform: scale(1.25) rotate(-6deg); } 100% { transform: none; } }
   .no-trays #quickEdges, .no-trays #quickColours, .no-trays #orgEdges, .no-trays #orgColours { display: none !important; }
   @media (pointer: coarse) { .menu .item kbd, .keys .kb { display: none; } }
+  .keyset { display: grid; gap: var(--s3); }
+  @media (pointer: coarse) and (hover: none) { .keyset { display: none; } }   /* a touch screen has no keys to change */
+  /* touch: every control is at least 44 x 44 px to the finger; small round ones get an invisible hit pad instead of growing */
+  @media (pointer: coarse) {
+    .pill, .menu .item, .me input, #coopCode, .count input[type=number] { min-height: 44px; box-sizing: border-box; }
+    input[type=range] { height: 44px; }
+    .custom input[type=color] { height: 44px; }
+    :is(.x, .swatch, .tabs button, .seg button, .keys dt button, .player .ctrls button, #downloadBtn, .chip, label.check, .emotes button, #creditsList a, .steps button) { position: relative; }
+    :is(.x, .swatch, .tabs button, .seg button, .keys dt button, .player .ctrls button, #downloadBtn, .chip, label.check, .emotes button, #creditsList a, .steps button)::before {
+      content: ""; position: absolute; inset: min(0px, calc((100% - 44px) / 2)); }
+  }
   /* text size (Settings > Display) */
   html[data-size="s"] :is(.modal, #done, .dock, .card, .hud, .toast) { zoom: .9; }
   html[data-size="l"] :is(.modal, #done, .dock, .card, .hud, .toast) { zoom: 1.15; }
@@ -507,10 +533,12 @@
   <div class="panelbody" data-panel="controls" hidden>
     <label class="check"><input type="checkbox" id="toggleMode"><span>Tap to pick up, tap again to put down<small>No holding down: easier on your wrist.</small></span></label>
     <label class="check"><input type="checkbox" id="edgeMove"><span>Move on edge<small>The table slides along when you carry a piece to the edge of the screen.</small></span></label>
+    <div class="keyset">
     <b class="sub">Keys</b>
     <p class="hint" style="margin:0;color:var(--muted);font-size:14px">Tap a key, then press the key you want. Esc clears it.</p>
     <dl class="keys" id="keyList"></dl>
     <div><button class="pill" id="keysReset">Default keys</button></div>
+    </div>
     <b class="sub">Mouse and touch</b>
     <dl class="keys"><dt>Drag</dt><dd>Move a piece, or the table</dd><dt>Wheel / pinch</dt><dd>Zoom</dd>
       <dt class="kb">Arrows · + −</dt><dd class="kb">Move the table · zoom</dd>
@@ -576,7 +604,7 @@
   <h2>Puzzle complete!</h2>
   <ul class="stats" id="doneStats"></ul>
   <div class="unlock" id="doneUnlock" hidden></div>
-  <div class="row"><button class="pill" id="replayBtn">Watch time-lapse</button><button class="pill" id="wallBtn">Hang it on the wall</button><button class="pill go" id="nextBtn">Next picture</button><button class="pill" id="again">Home</button></div>
+  <div class="row"><button class="pill" id="replayBtn">Watch time-lapse</button><button class="pill" id="wallBtn">Hang it on the wall</button><button class="pill" id="again">Home</button><button class="pill go" id="nextBtn">Next picture</button></div>
   <div class="foot"><div><p id="doneText"></p><p id="doneGame"></p></div><button class="pill" id="downloadBtn" title="Save the picture" aria-label="Save the picture"><svg viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/></svg></button></div>
 </div>
 
@@ -587,6 +615,11 @@
   <div id="pickStep1">
     <!-- home: shown when the game opens -->
     <div class="hero" id="pickHero" hidden>
+      <!-- music and settings: small round buttons in the top corner, where a game keeps them -->
+      <div class="homecorner">
+        <button class="cb" id="homeMusic" title="Music" aria-label="Music"><svg viewBox="0 0 24 24"><path d="M9 17.5V6l10-2v11.5"/><circle cx="6.5" cy="17.5" r="2.5"/><circle cx="16.5" cy="15.5" r="2.5"/><path class="slash" d="M4 4l16 16"/></svg></button>
+        <button class="cb" id="homeSettings" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/></svg></button>
+      </div>
       <div class="brand"><h1 id="logo" aria-label="Pieceful"></h1><p>a cozy jigsaw café</p></div>
       <div class="playrow">
         <button class="play" id="playBtn"><span class="ai"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10-6.5z"/></svg></span><span class="tx"><b id="playTitle">Play</b><small id="playSub"></small></span></button>
@@ -594,11 +627,9 @@
       </div>
       <div class="week" id="week" aria-label="This week"></div>
       <div class="homebar">
-        <button class="hb" id="homeWall"><svg viewBox="0 0 24 24"><rect x="5" y="6" width="14" height="12" rx="1.5"/><path d="M12 6 9.5 3h5zM8 15l2.5-3 2 2 1.5-1.5L16 15"/></svg><span>Café wall</span></button>
-        <button class="hb" id="homeSettings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/></svg><span>Settings</span></button>
-        <button class="hb" id="homeMusic"><svg viewBox="0 0 24 24"><path d="M9 17.5V6l10-2v11.5"/><circle cx="6.5" cy="17.5" r="2.5"/><circle cx="16.5" cy="15.5" r="2.5"/></svg><span id="homeMusicLbl">Music</span></button>
         <button class="hb" id="heroUpload"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M4 16l4.5-4.5 3.5 3.5 2.5-2.5L19 17"/></svg><span>Your photo</span></button>
         <button class="hb" id="heroTogether"><svg viewBox="0 0 24 24"><path d="M4 9h8v6a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3zM12 10.5h1.2a1.8 1.8 0 0 1 0 3.6H12M13 13h7v4a3 3 0 0 1-3 3h-1"/></svg><span>Together</span></button>
+        <button class="hb" id="homeWall"><svg viewBox="0 0 24 24"><rect x="5" y="6" width="14" height="12" rx="1.5"/><path d="M12 6 9.5 3h5zM8 15l2.5-3 2 2 1.5-1.5L16 15"/></svg><span>Café wall</span></button>
       </div>
       <h3 class="pick-h">Or pick a picture</h3>
     </div>
@@ -611,12 +642,14 @@
     <div class="opts">
       <h3 id="pickTitle"></h3>
       <div class="cutwrap"><canvas id="cutCanvas" aria-label="The picture with its cut lines"></canvas></div>
+      <div class="optside">
       <div class="count"><div class="rangebox"><input type="range" id="countRange" min="0" max="1000" step="1" aria-label="Pieces"><div class="ends"><span>12</span><span>1000</span></div></div><input type="number" id="count" min="12" max="1000" aria-label="Pieces"></div>
       <div id="cutText"></div>
       <div id="cutNote"></div>
       <div class="modes">
         <label class="check"><input type="checkbox" id="hardMode"><span>Hard mode<small>Pieces start turned; double-click or double-tap a piece to turn it.</small></span></label>
         <label class="check"><input type="checkbox" id="mystery"><span>Mystery puzzle<small>No preview: you find out what it is as you go.</small></span></label>
+      </div>
       </div>
     </div>
     <div class="foot"><button class="pill" id="pickBack">Back</button><button class="pill go" id="start">Start</button></div>

@@ -237,6 +237,7 @@ class Desk extends Phaser.Scene {
     this.daily = this.saved?.daily ?? data.daily ?? null;   // "YYYY-MM-DD" for the daily puzzle
     this.style = this.saved?.style ?? data.style ?? ui.opts.style;   // piece shape: classic | round
     this.announce = !!data.announce;
+    this.backdrop = !!data.backdrop;   // the board behind the home screen on a plain visit: saved only once the player touches it
   }
 
   create() {
@@ -1083,7 +1084,7 @@ class Desk extends Phaser.Scene {
   // on boot the newer of the two wins, so a reload right after a move keeps it
   saveNow() {
     clearTimeout(this.saveTimer); this.saveTimer = null;
-    if (this.replaying || this.building || !this.clock) return;   // (a scene that is still being built has nothing to save yet)
+    if (this.replaying || this.building || !this.clock || (this.backdrop && !this.started)) return;   // (a scene that is still being built has nothing to save yet)
     this.labelTrays();
     pref("clock", JSON.stringify({ seed: this.seed, ms: Math.round(this.elapsed()) }));
     const snap = this.snapshot();
@@ -1323,6 +1324,7 @@ const ui = {
     for (const ev of ["pointerdown", "keydown"]) addEventListener(ev, () => audio.unlock(), { capture: true });
     addEventListener("keydown", (e) => {
       if (e.key !== "Escape") return;
+      if (!$("together").hidden) $("togetherClose").click();
       for (const id of ["picker", "gallery", "preview", "warn", "settings", "zones"]) $(id).hidden = true;
       this.closeMenus();
       $("previewBtn").classList.remove("on");
@@ -1332,7 +1334,7 @@ const ui = {
     // keyboard shortcuts: every one can be changed in Settings > Controls
     this.initKeys();
     addEventListener("keydown", (e) => {
-      if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.target.closest?.("input, select, textarea") || !desk()) return;
+      if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.target.closest?.("input, select, textarea") || !desk() || document.querySelector(".modal:not([hidden])")) return;   // not behind an open window
       if (this.binding) return;
       const id = Object.keys(this.keys).find((k) => this.keys[k] && this.keys[k] === e.key.toLowerCase());
       if (id) { e.preventDefault(); $(KEY_ACTIONS[id][1]).click(); }
@@ -1555,6 +1557,7 @@ const ui = {
     num.addEventListener("input", () => { range.value = String(toT(num.value)); this.drawCut(); });
     num.addEventListener("change", () => { num.value = String(clampN(num.value)); range.value = String(toT(num.value)); this.drawCut(); });
     this.syncRange = () => { range.value = String(toT(num.value)); };
+    addEventListener("resize", () => { if (!$("picker").hidden && !$("pickStep2").hidden) this.drawCut(); });   // the picture keeps fitting a resized window
     num.value = String(clampN(params.get("n") ?? 48));
     $("start").onclick = () => this.ask(this.choice, clampN(num.value));
     $("pickClose").onclick = () => { $("picker").hidden = true; };
@@ -1564,7 +1567,9 @@ const ui = {
     $("homeSettings").onclick = () => { $("settings").hidden = false; this.showSettings(); };
     $("homeMusic").onclick = () => { audio.unlock(); audio.setTrack(audio.track === "off" ? this.lastTrack() : "off"); this.showSettings(); this.showHomeMusic(); };
     $("heroUpload").onclick = () => $("photoFile").click();
-    $("heroTogether").onclick = () => { $("picker").hidden = true; coop.open(); };
+    $("heroTogether").onclick = () => { $("picker").hidden = true; coop.open(); this.togetherFromHome = true; };
+    $("togetherClose").addEventListener("click", () => { if (this.togetherFromHome && !coop.room) this.openPicker(true); this.togetherFromHome = false; });   // closed without a table: back to the home screen
+    for (const id of ["coopPrivate", "coopPublic", "coopJoin", "togetherBtn"]) $(id).addEventListener("click", () => { this.togetherFromHome = false; });
     $("pickBack").onclick = () => this.step(1);
     $("photoBtn").onclick = () => $("photoFile").click();
     $("photoFile").onchange = async () => {
@@ -1636,7 +1641,7 @@ const ui = {
     if (st) { const b = document.createElement("span"); b.className = "streak"; b.textContent = streakText(st); week.append(b); }
     this.showHomeMusic();
   },
-  showHomeMusic() { $("homeMusic").classList.toggle("off", audio.track === "off"); $("homeMusicLbl").textContent = t(audio.track === "off" ? "Music off" : "Music"); },
+  showHomeMusic() { $("homeMusic").classList.toggle("off", audio.track === "off"); const l = t(audio.track === "off" ? "Music off" : "Music"); $("homeMusic").title = l; $("homeMusic").setAttribute("aria-label", l); },
   // the logo: its letters fly in as little puzzle pieces and click together (once per visit, skipped with reduced motion)
   intro() {
     const L = $("logo");
@@ -1704,11 +1709,16 @@ const ui = {
     const n = clampN($("count").value), c = $("cutCanvas"), item = this.choice && (await lib.find(this.choice));
     if (!item) return;
     const img = await thumbFor(item);
+    $("pickTitle").textContent = item.title;   // (first: its height is measured below)
     const iw = img.naturalWidth || img.width || 4, ih = img.naturalHeight || img.height || 3;
     if (this.cropRef !== this.choice || !this.crop) { this.cropRef = this.choice; this.crop = clampCrop({ x: 0, y: 0, w: 1, h: 1 }, iw, ih, "center"); }
     const cr = this.crop, pw = cr.w * iw, ph = cr.h * ih, { cols, rows } = gridFor(n, pw, ph);
     const Z = Number(getComputedStyle(document.documentElement).getPropertyValue("--z")) || 1;   // Large / Small text zooms the window
-    const maxW = Math.max(200, $("pickStep2").clientWidth - 40), maxH = Math.max(150, Math.min((innerHeight / Z) * 0.48, 460));
+    let maxW = Math.max(200, $("pickStep2").clientWidth - 40), maxH = Math.max(150, Math.min((innerHeight / Z) * 0.48, 460));
+    if (SIDE_OPTS.matches) {   // picture beside the options: as tall as the window allows between the head and Back / Start
+      const used = $("picker").querySelector(".head").offsetHeight + $("pickStep2").querySelector(".foot").offsetHeight + $("pickTitle").offsetHeight + $("picker").querySelector(".steps").offsetHeight + (c.parentElement.offsetHeight - c.offsetHeight) + 64;
+      maxW = Math.max(160, c.parentElement.clientWidth - 8); maxH = Math.max(110, Math.min(innerHeight / Z - used, 520));
+    }
     const scale = Math.min(maxW / iw, maxH / ih), cssW = Math.round(iw * scale), cssH = Math.round(ih * scale), k = Math.min(DPR * 1.25, 2.5);
     c.style.width = `${cssW}px`; c.style.height = `${cssH}px`;
     c.width = Math.round(cssW * k); c.height = Math.round(cssH * k);
@@ -1737,7 +1747,6 @@ const ui = {
     $("cutText").innerHTML = "";
     $("cutText").append(`${t("Puzzle will be")} `, Object.assign(document.createElement("b"), { textContent: `${cols * rows} ${t("pieces")}` }), ` · ${cols} × ${rows} · ${t("quality")} ${t(quality)}`);
     $("cutNote").textContent = t(TOUCH && n > PHONE_MAX ? "Very tiny pieces on a phone." : cols * rows >= 500 ? "A big one: take your time." : "Drag the box or its handles to crop the picture.");
-    $("pickTitle").textContent = item.title;
   },
   initCrop() {
     // listens on the wrapper: the corner handles stick out past the picture's edge
@@ -1914,6 +1923,7 @@ const SHORT = { togetherBtn: "Together", new: "Home", galleryBtn: "Café wall", 
   quickTidy: "Tidy", quickEdges: "Edges", quickColours: "Colours", moreBtn: "More" };
 const PHONE = matchMedia("(max-width: 700px), (max-height: 500px)").matches;   // phones, portrait or landscape
 const SIDE_CARD = matchMedia("(max-height: 500px)");   // landscape phones: the finish card stands right of the picture
+const SIDE_OPTS = matchMedia("(min-aspect-ratio: 5/4) and (max-height: 760px)");   // wide, short windows: the crop picture stands left of the options (same query as index.html)
 function initRail() {
   document.body.classList.add(PHONE ? "rail-phone" : "rail-desk");
   new MutationObserver(() => document.body.classList.toggle("done-up", !$("done").hidden && $("done").style.visibility !== "hidden"))
@@ -1945,13 +1955,17 @@ function initRail() {
   if (PHONE) {
     dock("a-bar", "bottom", btn("quickTidy"), btn("quickEdges"), cup, btn("previewBtn"), btn("moreBtn")).dataset.band = "top";   // the cup rises out of the bar on purpose
     const m = mk("div", "menu more"); m.id = "moreSheet"; m.hidden = true;
-    const sec = (title, ids) => { m.append(mk("h4", "", title)); for (const id of ids) { const b = btn(id); b.classList.add("item"); m.append(b); } };
-    sec("Sort", ["quickColours", "organizeBtn"]); sec("View", ["deskBtn", "fullBtn"]); sec("Puzzle", ["togetherBtn", "new", "galleryBtn", "settingsBtn"]);
+    // one block per group: a phone on its side lays them out as columns, so nothing falls off the bottom
+    const sec = (title, ids) => { const g = mk("div", "sec"); g.append(mk("h4", "", title)); for (const id of ids) { const b = btn(id); b.classList.add("item"); g.append(b); } m.append(g); };
+    sec("Sort", ["quickColours", "organizeBtn"]); sec("View", ["deskBtn", "fullBtn"]); sec("Puzzle", ["new", "togetherBtn", "galleryBtn", "settingsBtn"]);
     document.body.append(m);
     // a pick in More closes More (a button that opens its own menu then opens it on top)
     m.addEventListener("click", () => { m.hidden = true; $("moreBtn").classList.remove("on"); });
-  } else dock("a-rail", "left", cup, mk("span", "prog-name"), group("Sort", ["quickTidy", "quickEdges", "quickColours", "organizeBtn"]), group("View", ["previewBtn", "deskBtn", "fullBtn"]),
-    group("Puzzle", ["togetherBtn", "new", "galleryBtn", "settingsBtn"]));
+  } else {   // Home (the Pieceful mark) on top, where a way out is looked for first; Settings last, at the bottom
+    const top = mk("div", "grp top"); top.append(btn("new"));
+    dock("a-rail", "left", top, cup, mk("span", "prog-name"), group("Sort", ["quickTidy", "quickEdges", "quickColours", "organizeBtn"]), group("View", ["previewBtn", "deskBtn", "fullBtn"]),
+      group("Puzzle", ["togetherBtn", "galleryBtn", "settingsBtn"]));
+  }
   // a short window (not full screen) shrinks the rail so its top and bottom never get cut off
   const rail = document.querySelector(".a-rail");
   if (rail) {
@@ -2106,7 +2120,7 @@ game = new Phaser.Game({
   scale: { mode: Phaser.Scale.NONE, width: innerWidth * DPR, height: innerHeight * DPR, zoom: 1 / DPR },
   render: { mipmapFilter: "LINEAR_MIPMAP_LINEAR" },
 });
-game.scene.add("desk", Desk, true, { save: resume, item, picture });
+game.scene.add("desk", Desk, true, { save: resume, item, picture, backdrop: showHome && !resume });
 addEventListener("resize", () => game.scale.resize(innerWidth * DPR, innerHeight * DPR));
 
 // Debug/test hooks for the tools/ checks.
