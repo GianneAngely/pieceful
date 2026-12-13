@@ -33,7 +33,9 @@ export async function picture(item, long, crop) {
   const k = long / Math.max(sw, sh);
   const c = document.createElement("canvas");
   c.width = Math.round(sw * k); c.height = Math.round(sh * k);
-  c.getContext("2d").drawImage(bmp, sx, sy, sw, sh, 0, 0, c.width, c.height);
+  const g = c.getContext("2d");
+  g.fillStyle = "#fffaf3"; g.fillRect(0, 0, c.width, c.height);   // a see-through PNG gets a cream paper backing, not invisible pieces
+  g.drawImage(bmp, sx, sy, sw, sh, 0, 0, c.width, c.height);
   return c;
 }
 

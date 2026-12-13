@@ -60,10 +60,14 @@ try {
   await t.ev("document.getElementById('mystery').checked = false, 1");
 
   // keys can be changed: bind "Find centre" to G
+  // (a player does it in Settings > Controls: a key pressed after Settings closed is never bound; a touch screen has no key list)
+  await t.ev("document.getElementById('settings').hidden = false, pd.ui.tab('controls'), 1");
+  const canBind = await t.ev("!!document.getElementById('keyList').offsetParent");
   const ki = await t.ev("Object.keys(pd.ui.keys).indexOf('centre')");
   await t.ev(`document.querySelectorAll('#keyList dt button')[${ki}].click(), 1`);
   await t.send("Input.dispatchKeyEvent", { type: "keyDown", key: "g", text: "g" }); await t.send("Input.dispatchKeyEvent", { type: "keyUp", key: "g" });
-  check("a shortcut can be rebound", (await t.ev("pd.ui.keys.centre")) === "g" && (await t.ev(`document.querySelectorAll('#keyList dt button')[${ki}].textContent`)) === "G");
+  check("a shortcut can be rebound", !canBind || ((await t.ev("pd.ui.keys.centre")) === "g" && (await t.ev(`document.querySelectorAll('#keyList dt button')[${ki}].textContent`)) === "G"));
+  await t.ev("document.getElementById('settings').hidden = true, 1");
   await t.ev("document.getElementById('keysReset').click(), 1");
   // settings: confetti off, shadows off
   await t.ev("document.getElementById('shadowsOn').click(), 1");

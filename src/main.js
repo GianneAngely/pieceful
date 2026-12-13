@@ -376,7 +376,7 @@ class Desk extends Phaser.Scene {
     this.trays.forEach((t, n) => {
       const key = `tray${n}`, iw = t.ix1 - t.ix0, ih = t.iy1 - t.iy0;
       if (this.textures.exists(key)) this.textures.remove(key);
-      const art = drawBox(iw, ih, Math.min(1, 900 / Math.max(iw, ih)) * Math.min(1, k * 2), 3 + n);
+      const art = drawBox(iw, ih, Math.min(1, 900 / Math.max(iw, ih)) * Math.min(1, k * 2), t.ix0 - t.x0);
       this.textures.addCanvas(key, art.canvas);
       this.trayImgs.push(this.add.image(t.ix0 + art.x, t.iy0 + art.y, key).setOrigin(0).setScale(art.scale).setDepth(-2e6));
       // name tag on the top rim: cream label, dark ink, always readable (scaled in syncAll)
@@ -895,7 +895,7 @@ class Desk extends Phaser.Scene {
   }
   up(p) {
     if (this.pinch) { if (!this.input.pointer1.isDown && !this.input.pointer2.isDown) this.pinch = null; return; }
-    if (this.drag && p.id === this.drag.id && !this.drag.sticky) this.drop();
+    if (this.drag && p.id === this.drag.id && (!this.drag.sticky || this.drag.moved >= 6)) this.drop();   // toggle mode: a real drag still drops where it is let go
     if (this.pan && p.id === this.pan.id && Math.hypot(p.x - this.pan.x, p.y - this.pan.y) < 6 * DPR) {   // a tap on the lid: peek at the picture
       const w = this.toWorld(p.x, p.y), L = this.lidImg, { W, H, rim } = this.puz;
       const lb = L.getBounds(), onLid = lb.contains(w.x, w.y), onBox = w.x > -rim && w.y > -rim && w.x < W + rim && w.y < H + rim;
@@ -1212,6 +1212,7 @@ async function dailyPuzzle(day = dayKey()) {
   return { day, ref: pick.ref, title: pick.img.title, thumb: `packs/${pick.img.thumb ?? pick.img.src}`, n: DAILY_N, seed: h % 1e9 };
 }
 const DAILY_N = 36, FIRST_N = 24;
+const packN = (n) => { const g = gridFor(n, 4, 3); return g.cols * g.rows; };   // the pieces a 4:3 pack picture really gets (36 asked: 7 x 5 = 35)
 // how far each pack is: pictures finished and whether all are (every pack is open, always)
 function packState(packs, gal) {
   const done = new Set(gal.map((e) => e.ref)), out = new Map();
@@ -1328,7 +1329,7 @@ const ui = {
     $("galClose").onclick = () => { $("gallery").hidden = true; if (desk()?.finished && $("picker").hidden) $("done").hidden = false; };
     // Settings: tabs (Sound, Controls, Accessibility, About)
     $("settingsBtn").onclick = () => { this.closeMenus(); $("settings").hidden = !$("settings").hidden; this.showSettings(); };
-    $("settingsClose").onclick = () => { $("settings").hidden = true; };
+    $("settingsClose").onclick = () => { $("settings").hidden = true; $("resetAsk").hidden = true; };
     for (const t of document.querySelectorAll("#settings [data-tab]")) t.onclick = () => this.tab(t.dataset.tab);
     for (const [id, label] of [...Object.entries(TRACKS).map(([k, t]) => [k, t.title]), ["off", "Off"]]) {
       const b = document.createElement("button");
@@ -1355,7 +1356,9 @@ const ui = {
     addEventListener("keydown", (e) => {
       if (e.key !== "Escape") return;
       if (!$("together").hidden) $("togetherClose").click();
-      for (const id of ["gallery", "preview", "warn", "settings", "zones"]) $(id).hidden = true;
+      if (!$("warn").hidden) { $("warnNo").click(); return; }   // Esc on the tiny-pieces question is Cancel
+      if (!$("gallery").hidden) $("galClose").click();   // like its close button: a finished puzzle gets its card back
+      for (const id of ["gallery", "preview", "warn", "settings", "zones", "resetAsk"]) $(id).hidden = true;   // (the reset question goes with its Settings)
       if (!$("picker").classList.contains("home")) $("picker").hidden = true;   // the home screen is a screen, not a window: Esc does not drop to the table
       this.closeMenus();
       $("previewBtn").classList.remove("on");
@@ -1382,7 +1385,7 @@ const ui = {
     $("previewBtn").onclick = () => { this.closeMenus(); this.setPreview($("preview").hidden); };
     $("previewClose").onclick = () => this.setPreview(false);
     $("warnYes").onclick = () => { $("warn").hidden = true; this.start(...this.pending); };
-    $("warnNo").onclick = () => { $("warn").hidden = true; if (desk().finished) $("done").hidden = false; };
+    $("warnNo").onclick = () => { $("warn").hidden = true; if (this.warnFrom) $("picker").hidden = false; else if (desk().finished) $("done").hidden = false; };   // Cancel: back to the options, to pick fewer pieces
     for (const b of document.querySelectorAll("button")) b.addEventListener("click", () => b.blur());
     // hold Space (or press and hold the Preview button) to see the picture in the frame
     addEventListener("keydown", (e) => { if (e.code === "Space" && !e.repeat && !e.target.closest?.("input, button")) { e.preventDefault(); desk()?.showGhost(true); } });
@@ -1496,6 +1499,7 @@ const ui = {
     };
     addEventListener("keydown", (e) => {
       if (!this.binding) return;
+      if (!$("keyList").offsetParent) { this.binding = null; show(); return; }   // Settings (or its Controls tab) was closed while a key waited: no silent rebinding
       e.preventDefault(); e.stopImmediatePropagation();
       const key = e.key === "Escape" ? "" : e.key.length === 1 ? e.key.toLowerCase() : null;
       if (key === null || key === " ") return;
@@ -1537,7 +1541,8 @@ const ui = {
   pickDesk(p) { pref("desk", JSON.stringify(p)); desk()?.setDesk(this.desk()); this.showSettings(); },
   showSettings() {
     const d = this.desk(), life = progress.get();
-    $("lifeLine").textContent = `${life.puzzles ?? 0} ${t("puzzles finished")} · ${life.pieces ?? 0} ${t("pieces placed")} · ${progress.streak()} ${t("days in a row")}`;
+    const fin = life.puzzles ?? 0, days = progress.streak();   // "1 puzzle", "1 day": no plural for one
+    $("lifeLine").textContent = `${fin === 1 ? t("1 puzzle finished") : `${fin} ${t("puzzles finished")}`} · ${life.pieces ?? 0} ${t("pieces placed")} · ${days === 1 ? t("1 day in a row") : `${days} ${t("days in a row")}`}`;
     for (const b of document.querySelectorAll(".swatch")) b.classList.toggle("on", b.dataset.desk === d.id);
     $("deskColor").value = d.color;
     $("deskHex").textContent = d.color.toUpperCase();
@@ -1553,7 +1558,7 @@ const ui = {
     $("preview").hidden = !on; $("previewBtn").classList.toggle("on", on);
   },
   ask(ref, n) {
-    if (TOUCH && n > PHONE_MAX) { this.pending = [ref, n]; $("warnN").textContent = n; $("done").hidden = true; $("picker").hidden = true; $("warn").hidden = false; return; }
+    if (TOUCH && n > PHONE_MAX) { this.pending = [ref, n]; this.warnFrom = !$("picker").hidden; $("warnN").textContent = n; $("done").hidden = true; $("picker").hidden = true; $("warn").hidden = false; return; }
     this.start(ref, n);
   },
   // o: { daily, seed, plain } (plain = no crop, no hard / mystery: the daily puzzle and "Next picture")
@@ -1644,8 +1649,8 @@ const ui = {
   // the home screen: the big Play (continue, or today's puzzle), the daily stamps of this week, the shortcuts
   async fillHome(resume) {
     const cur = desk(), d = await dailyPuzzle(), first = !progress.get().puzzles;
-    // something to continue: the save we booted with, or the unfinished puzzle on the table (once it has been touched)
-    const live = cur && !cur.finished && (cur.started || cur.saved) ? { image: cur.item.ref, count: cur.puz.pieces.length, title: cur.item.title, pct: cur.puz.pieces.filter((p) => cur.locked(p.i)).length / cur.puz.pieces.length } : null;
+    // something to continue: the save we booted with, or the unfinished puzzle on the table (once it has been touched, a Tidy or sort counts)
+    const live = cur && !cur.finished && (cur.started || cur.saved || cur.rec?.ev.length) ? { image: cur.item.ref, count: cur.puz.pieces.length, title: cur.item.title, pct: cur.puz.pieces.filter((p) => cur.locked(p.i)).length / cur.puz.pieces.length } : null;
     const r = live ?? (resume ? { image: resume.image, count: resume.count, title: (await lib.find(resume.image))?.title ?? t("Your puzzle"), pct: 0 } : null);
     this.homeResume = !!r;
     const todayDone = progress.has(d.day), onTable = cur?.daily === d.day && !cur.finished;
@@ -1655,10 +1660,10 @@ const ui = {
     } else {
       this.homeResume = onTable;
       $("playTitle").textContent = t("Play");
-      $("playSub").textContent = first ? `${t("Your first puzzle")} · ${FIRST_N} ${t("pieces")}` : `${t("Today's puzzle")} · ${t(d.title)} · ${d.n} ${t("pieces")}`;
+      $("playSub").textContent = first ? `${t("Your first puzzle")} · ${FIRST_N} ${t("pieces")}` : `${t("Today's puzzle")} · ${t(d.title)} · ${packN(d.n)} ${t("pieces")}`;
       if (todayDone && !onTable) {   // today's is done: Play goes on to the next picture not finished yet
         this.homeNext = await this.nextRef(null);
-        $("playSub").textContent = `${t("Next")}: ${t(this.homeNext.title)} · ${this.homeNext.n} ${t("pieces")}`;
+        $("playSub").textContent = `${t("Next")}: ${t(this.homeNext.title)} · ${packN(this.homeNext.n)} ${t("pieces")}`;
       }
     }
     if (!todayDone || r || onTable) this.homeNext = null;
@@ -1881,11 +1886,17 @@ const ui = {
   // the lines that join a picture title and a count (the language observer only swaps whole known phrases)
   names(s) {
     $("puzzleName").textContent = `${t(s.item.title)} · ${s.puz.pieces.length} ${t("pieces")}`;
-    if (s.finished) $("doneText").textContent = `${t(s.item.title)} · ${s.puz.pieces.length} ${t("pieces")} · ${fmt(s.clock.base)}`;
+    if (s.finished) { $("doneText").textContent = `${t(s.item.title)} · ${s.puz.pieces.length} ${t("pieces")} · ${fmt(s.clock.base)}`; this.doneStats(s, s.clock.base); }   // (a language switch on the finish card)
   },
   tick(s) { if (!$("timer").hidden) $("timer").textContent = fmt(s.elapsed()); },
   finished(s, ms) {
     $("doneText").textContent = `${t(s.item.title)} · ${s.puz.pieces.length} ${t("pieces")} · ${fmt(ms)}`;
+    this.doneStats(s, ms);
+    $("doneGame").replaceChildren(...(s.item.game ? [gameLink(s.item.game)] : []));
+    $("replayBtn").hidden = !s.rec?.ev.length;
+    setTimeout(() => { if ($("warn").hidden && $("gallery").hidden && $("picker").hidden) { $("done").hidden = false; document.body.classList.add("done-up"); this.refitDone(); } }, 900);
+  },
+  doneStats(s, ms) {
     const st = s.stats, row = (icon, ...parts) => { const li = document.createElement("li"); li.innerHTML = ICONS[icon]; const p = document.createElement("span"); p.append(...parts); li.append(p); return li; };
     const B = (t) => Object.assign(document.createElement("b"), { textContent: t });
     $("doneStats").replaceChildren(
@@ -1895,9 +1906,6 @@ const ui = {
     const tally = coop.tally();   // at a shared table: who placed the most
     if (tally) $("doneStats").append(row("piece", `${t("Together:")} `, ...tally.flatMap((t, k) => [k ? ", " : "", B(t.name), ` ${t.placed}`]), "."));
     if (s.daily === dayKey()) $("doneStats").append(row("star", `${t("Today's puzzle")} ✓ `, B(streakText(progress.streak() + (progress.has(s.daily) ? 0 : 1))), "."));
-    $("doneGame").replaceChildren(...(s.item.game ? [gameLink(s.item.game)] : []));
-    $("replayBtn").hidden = !s.rec?.ev.length;
-    setTimeout(() => { if ($("warn").hidden && $("gallery").hidden && $("picker").hidden) { $("done").hidden = false; document.body.classList.add("done-up"); this.refitDone(); } }, 900);
   },
 };
 // a finish that completes a pack: a little cheer

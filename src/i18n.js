@@ -3,7 +3,7 @@
 export const ID = {
   "About": "Tentang", "Any colour": "Warna lain", "At the table": "Di meja", "Back": "Kembali", "Café wall": "Dinding kafe", "Cancel": "Batal",
   "Classic": "Klasik", "Close": "Tutup", "Close preview": "Tutup pratinjau", "Confetti": "Konfeti", "Controls": "Kontrol", "Copy invite link": "Salin link undangan",
-  "Cutting pieces…": "Memotong keping…", "Default keys": "Tombol bawaan", "Delete everything": "Hapus semua", "Display": "Tampilan", "Drag": "Geser",
+  "Cutting pieces…": "Memotong keping…", "Default keys": "Tombol bawaan", "Press a key": "Tekan tombol", "Delete everything": "Hapus semua", "Display": "Tampilan", "Drag": "Geser",
   "East": "Timur", "Easy snap": "Gampang nempel", "Edge pieces to the Edges tray": "Keping tepi ke tray Tepi", "Effects volume": "Volume efek",
   "Everyone builds the same puzzle, live. Free, no sign-up.": "Semua nyusun puzzle yang sama, langsung. Gratis, tanpa daftar.",
   "Faint picture in the box": "Gambar samar di kotak", "Find centre": "Ke tengah", "Frame": "Bingkai", "Full screen": "Layar penuh", "Gallery": "Galeri",
@@ -14,8 +14,8 @@ export const ID = {
   "New puzzle": "Puzzle baru", "New puzzle (N)": "Puzzle baru (N)", "New shape from the next puzzle.": "Bentuk baru mulai puzzle berikutnya.", "Next picture": "Gambar berikutnya",
   "Next track": "Lagu berikutnya", "No camera glides, sparkles or confetti.": "Tanpa kamera meluncur, kilau, atau konfeti.",
   "No holding down: easier on your wrist.": "Tanpa menahan: lebih ringan buat pergelangan.", "No preview: you find out what it is as you go.": "Tanpa pratinjau: gambarnya ketahuan sambil jalan.",
-  "Normal": "Normal", "North": "Utara", "Options": "Pilihan", "Or pick a picture": "Atau pilih gambar", "Organize": "Rapikan", "Organize pieces": "Rapikan keping",
-  "Organize pieces by zones": "Rapikan keping per zona", "Organize pieces outside frame": "Rapikan keping di luar bingkai", "Paper poppers when a puzzle is done.": "Letusan kertas waktu puzzle selesai.",
+  "Normal": "Normal", "North": "Utara", "Options": "Pilihan", "Or pick a picture": "Atau pilih gambar", "Organize": "Atur", "Organize pieces": "Atur keping",
+  "Organize pieces by zones": "Atur keping per zona", "Organize pieces outside frame": "Rapikan keping di luar bingkai", "Paper poppers when a puzzle is done.": "Letusan kertas waktu puzzle selesai.",
   "Pick where the loose pieces should go. The middle is the frame.": "Pilih ke mana keping lepas ditaruh. Tengah itu bingkainya.", "Picture": "Gambar",
   "Piece shadows": "Bayangan keping", "Piece shape": "Bentuk keping", "Pieces": "Keping", "Pieces join from a little further away.": "Keping nyambung dari jarak sedikit lebih jauh.",
   "Pieces not joined yet glow softly when the puzzle is almost done.": "Keping yang belum nyambung bercahaya lembut waktu puzzle hampir selesai.",
@@ -38,7 +38,7 @@ export const ID = {
   "Tidy": "Rapikan", "Edges": "Tepi", "Colours": "Warna", "Extras": "Lainnya", "Peek": "Intip", "New": "Baru", "More": "Lainnya", "Sort": "Urutkan", "View": "Lihat",
   "Pieces in the frame": "Keping di bingkai", "All": "Semua", "Cozy café": "Kafe nyaman", "Desk life": "Meja kerja",
   "Continue": "Lanjutkan", "Next": "Berikutnya", "Café wall (": "Dinding kafe (", "Your puzzle": "Puzzle-mu", "pieces": "keping", "Your first puzzle": "Puzzle pertamamu", "Today's puzzle": "Puzzle hari ini",
-  "Mon Tue Wed Thu Fri Sat Sun": "Sen Sel Rab Kam Jum Sab Min", "1 day": "1 hari", "days in a row": "hari berturut-turut",
+  "Mon Tue Wed Thu Fri Sat Sun": "Sen Sel Rab Kam Jum Sab Min", "1 day": "1 hari", "1 day in a row": "1 hari berturut-turut", "1 puzzle finished": "1 puzzle selesai", "days in a row": "hari berturut-turut",
   "Finish a puzzle and it hangs here, framed.": "Selesaikan puzzle, nanti digantung di sini, berbingkai.", 
   "puzzles finished": "puzzle selesai", "pieces placed": "keping terpasang", "Finished in": "Selesai dalam", "with": "dengan", "moves": "langkah", "of": "dari",
   "Best streak:": "Rentetan terbaik:", "joins": "sambungan", "in a row.": "berturut-turut.", "Together:": "Bareng:", "Your puzzle is saved.": "Puzzle-mu tersimpan.",
@@ -76,6 +76,10 @@ export const ID = {
   "The border is done!": "Bingkai luarnya beres!", "Halfway there!": "Sudah setengah jalan!",
   "Double-click a piece to turn it.": "Klik dua kali keping untuk memutarnya.", "Double-tap a piece to turn it.": "Ketuk dua kali keping untuk memutarnya.",
   "That picture could not be opened. Try a JPG or PNG.": "Gambar itu tidak bisa dibuka. Coba JPG atau PNG.",
+  // shortcut list, table colours, small labels
+  "Peek at the picture": "Intip gambarnya", "Finished": "Selesai", "Pause": "Jeda", "e.g. K7PQM": "mis. K7PQM",
+  "Lilac": "Lila", "Cream": "Krem", "Sage": "Hijau sage", "Sky": "Biru langit", "Pink": "Merah muda", "Warm wood": "Kayu hangat",
+  "Dark navy": "Biru tua", "Charcoal": "Arang", "Green felt": "Flanel hijau", "Linen": "Linen", "Wood table": "Meja kayu",
 };
 let lang = "en";
 export const t = (s) => (lang === "id" ? ID[s] ?? s : s);
@@ -92,7 +96,8 @@ function swap(node) {
   for (const a of ATTRS) if (node.hasAttribute(a)) {
     const v = node.getAttribute(a), key = `en_${a.replace("-", "")}`;
     if (node.dataset[`tr_${a.replace("-", "")}`] !== v) node.dataset[key] = v;
-    const en = node.dataset[key], tr = lang === "id" ? ID[en] ?? en : en;
+    const en = node.dataset[key], [, label, keyHint] = en.match(/^(.+) (\([^()]+\))$/) ?? [];   // "Organize pieces outside frame (O)": the label is translated, the key stays
+    const tr = lang === "id" ? ID[en] ?? (ID[label] ? `${ID[label]} ${keyHint}` : en) : en;
     if (v !== tr) node.setAttribute(a, tr);
     node.dataset[`tr_${a.replace("-", "")}`] = tr;
   }

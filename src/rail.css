@@ -11,6 +11,7 @@
 .more { width: 210px; }
 .more .item .lbl { display: inline; font-size: 15px; margin: 0; }
 .more .item { gap: 12px; }
+.more #galCount { position: static; order: 1; margin-left: auto; }   /* in a menu row the count sits at the row's end, centred, not pinned to its top */
 
 /* group headers: raspberry on a pink tag, so they never blend into the brown items (contrast 5.6:1) */
 .a-rail .gt, .more h4, .menu h4 { display: inline-block; font-size: 11.5px; font-weight: 700; letter-spacing: .7px; text-transform: uppercase;

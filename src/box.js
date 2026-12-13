@@ -43,8 +43,8 @@ function wood(g, x, y, w, h, s, light, dark, seed = 1) {
 }
 
 // the box: wooden rim around a recessed cream board exactly the size of the picture (W x H)
-export function drawBox(W, H, k) {
-  const { rim } = boxSize(W, H), s = Math.max(W, H) * k, R = rim * k, w = W * k, h = H * k, m = Math.ceil(R * 0.9);
+export function drawBox(W, H, k, rim = boxSize(W, H).rim) {   // trays pass their shared rim, so their wooden edges line up
+  const s = Math.max(W, H) * k, R = rim * k, w = W * k, h = H * k, m = Math.ceil(R * 0.9);
   const c = document.createElement("canvas");
   c.width = Math.ceil(w + 2 * R + 2 * m); c.height = Math.ceil(h + 2 * R + 2 * m);
   const g = c.getContext("2d"), ox = m, oy = m, ow = w + 2 * R, oh = h + 2 * R, cr = R * 0.7;
