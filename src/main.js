@@ -1489,7 +1489,6 @@ const ui = {
     add("h3", t("Art"));
     add("p", t("The Cozy café and Desk life pictures: Gianne Angely, made with Google Flow."));
     add("p", t("The frame and the café wall shelf: Gianne Angely, made with Google Flow."));
-    add("p", t("Pictures from Angel's games: Cake Tower, Claw Friends, Owl Stare and Scaredy Bat art."));
     add("h3", t("Tools"));
     add("p", t("Font: Fredoka (SIL Open Font License). Engine: Phaser 3 (MIT). Sound effects: made in code."));
   },
@@ -1953,6 +1952,13 @@ function initRail() {
     m.addEventListener("click", () => { m.hidden = true; $("moreBtn").classList.remove("on"); });
   } else dock("a-rail", "left", cup, mk("span", "prog-name"), group("Sort", ["quickTidy", "quickEdges", "quickColours", "organizeBtn"]), group("View", ["previewBtn", "deskBtn", "fullBtn"]),
     group("Puzzle", ["togetherBtn", "new", "galleryBtn", "settingsBtn"]));
+  // a short window (not full screen) shrinks the rail so its top and bottom never get cut off
+  const rail = document.querySelector(".a-rail");
+  if (rail) {
+    const fit = () => { rail.style.transform = `translateY(-50%) scale(${Math.min(1, (innerHeight - 24) / rail.offsetHeight)})`; };
+    rail.style.transformOrigin = "left center";
+    addEventListener("resize", fit); new ResizeObserver(fit).observe(rail); fit();
+  }
 }
 ui.note = (msg) => coop.toast(msg);
 ui.replayDone = () => { if ($("warn").hidden && $("picker").hidden) $("done").hidden = false; };

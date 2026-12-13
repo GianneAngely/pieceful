@@ -110,53 +110,6 @@
           "thumb": "desk/puzzle-desk-thumb.webp"
         }
       ]
-    },
-    {
-      "id": "games",
-      "title": "From Angel's games",
-      "unlock": 1,
-      "images": [
-        {
-          "id": "cake-tower",
-          "title": "Cake Tower",
-          "src": "games/cake-tower.webp",
-          "game": {
-            "name": "Cake Tower",
-            "url": "https://gianneangely.itch.io/cake-tower"
-          },
-          "thumb": "games/cake-tower-thumb.webp"
-        },
-        {
-          "id": "claw-friends",
-          "title": "Claw Friends",
-          "src": "games/claw-friends.webp",
-          "game": {
-            "name": "Claw Friends",
-            "url": "https://gianneangely.itch.io/claw-friends"
-          },
-          "thumb": "games/claw-friends-thumb.webp"
-        },
-        {
-          "id": "scaredy-bat",
-          "title": "Scaredy Bat",
-          "src": "games/scaredy-bat.webp",
-          "game": {
-            "name": "Scaredy Bat",
-            "url": null
-          },
-          "thumb": "games/scaredy-bat-thumb.webp"
-        },
-        {
-          "id": "owl-stare",
-          "title": "Owl Stare",
-          "src": "games/owl-stare.webp",
-          "game": {
-            "name": "Owl Stare",
-            "url": "https://gianneangely.itch.io/owl-stare"
-          },
-          "thumb": "games/owl-stare-thumb.webp"
-        }
-      ]
     }
   ]
 }
