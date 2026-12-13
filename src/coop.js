@@ -250,5 +250,5 @@ export const coop = {
 // for the finish card: who placed how many pieces at this table
 coop.tally = function () {
   if (!this.room) return null;
-  return [{ name: `${this.me.name} (you)`, placed: this.placedByMe }, ...[...this.peers.values()].map((p) => ({ name: p.name, placed: p.placed | 0 }))].sort((a, b) => b.placed - a.placed);
+  return [{ name: `${this.me.name} (${t("you")})`, placed: this.placedByMe }, ...[...this.peers.values()].map((p) => ({ name: p.name, placed: p.placed | 0 }))].sort((a, b) => b.placed - a.placed);
 };

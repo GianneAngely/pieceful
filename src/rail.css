@@ -52,9 +52,14 @@
 .rail-phone #done { bottom: 118px; }
 /* landscape phones: the bar is slimmer, and while the finish card is up the bar steps aside and the card is compact */
 @media (max-height: 500px) {
-  .a-bar { left: 50%; right: auto; transform: translateX(-50%); width: min(520px, calc(var(--vw) - 16px)); bottom: 6px; padding: 3px 4px 4px; box-sizing: border-box; }
-  .a-bar .cup { width: 66px; height: 66px; margin-top: -22px; }
-  .a-bar .cup svg { width: 40px; height: 40px; }
+  /* a phone on its side has height to spare least: the bar stands up along the right edge (thumb side) and the table gets the full height */
+  .a-bar { left: auto; right: 8px; top: 50%; bottom: auto; transform: translateY(-50%); flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    width: auto; max-height: calc(var(--vh) - 16px); padding: var(--s1) var(--s1); box-sizing: border-box; border-radius: 22px; }
+  .a-bar > button { width: 60px; min-height: 44px; padding: 3px 0; }
+  .a-bar .cup { width: 56px; height: 56px; margin: 2px 0; border-width: 2px; box-shadow: none; }
+  .a-bar .cup svg { width: 34px; height: 34px; }
+  .a-bar .cup .prog-n { font-size: 11px; }
+  .rail-phone .toast { bottom: 14px; }
   /* the card stands on the right, the finished picture fills the left */
   .rail-phone #done { left: auto; right: 8px; top: 50%; bottom: auto; transform: translateY(-50%); width: min(400px, calc(var(--vw) * .5)); max-height: calc(var(--vh) - 16px); overflow-y: auto; }
   .rail-phone #done .stats li:nth-child(2), .rail-phone #done .stats li:nth-child(3) { display: none; }
@@ -109,6 +114,6 @@
   border: 1.5px solid rgba(60,30,20,.35); text-shadow: 0 1px 0 rgba(0,0,0,.2); }
 .emote { position: fixed; z-index: 6; font-size: 30px; pointer-events: none; animation: rise 1.8s ease-out forwards; }
 @keyframes rise { 0% { transform: translateY(8px) scale(.6); opacity: 0; } 15% { transform: translateY(0) scale(1.1); opacity: 1; } 100% { transform: translateY(-40px) scale(1); opacity: 0; } }
-.toast { position: fixed; left: 50%; top: 14px; transform: translateX(-50%); z-index: 8; background: var(--ink2); color: var(--cream); padding: 9px 16px; border-radius: 999px; font-weight: 600; font-size: 14.5px;
+.toast { position: fixed; left: 50%; top: 14px; transform: translateX(-50%); z-index: 8; pointer-events: none; background: var(--ink2); color: var(--cream); padding: 9px 16px; border-radius: 999px; font-weight: 600; font-size: 14.5px;
   box-shadow: 0 8px 22px rgba(50,25,8,.3); max-width: calc(var(--vw) - 30px); text-align: center; }
 .rail-phone .toast { top: auto; bottom: 120px; }

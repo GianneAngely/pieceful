@@ -1,10 +1,9 @@
 {
-  "_help": "Add a pack: put its pictures in packs/<id>/ and add an entry here (thumb optional, 360x270). unlock = finished puzzles needed (0 = open). game = optional {name, url}; url null shows 'coming soon'.",
+  "_help": "Add a pack: put its pictures in packs/<id>/ and add an entry here (thumb optional, 360x270). game = optional {name, url}; url null shows 'coming soon'.",
   "packs": [
     {
       "id": "cafe",
       "title": "Cozy café",
-      "unlock": 0,
       "images": [
         {
           "id": "storefront",
@@ -59,7 +58,6 @@
     {
       "id": "desk",
       "title": "Desk life",
-      "unlock": 0,
       "images": [
         {
           "id": "study-desk",

@@ -20,7 +20,7 @@ export const ID = {
   "Piece shadows": "Bayangan keping", "Piece shape": "Bentuk keping", "Pieces": "Keping", "Pieces join from a little further away.": "Keping nyambung dari jarak sedikit lebih jauh.",
   "Pieces not joined yet glow softly when the puzzle is almost done.": "Keping yang belum nyambung bercahaya lembut waktu puzzle hampir selesai.",
   "Pieces start turned; double-click or double-tap a piece to turn it.": "Keping mulai dalam posisi terputar; klik dua kali atau ketuk dua kali untuk memutar.",
-  "Play": "Main", "Play anyway": "Tetap main", "Play together": "Main bareng", "Play it next": "Main ini berikutnya",
+  "Play": "Main", "Play anyway": "Tetap main", "Play together": "Main bareng",
   "Pocket: carry up to 5 pieces with the cursor (hold and sweep to pick several); click the table to put them down": "Kantong: bawa sampai 5 keping dengan kursor (tahan dan sapu untuk ambil beberapa); klik meja untuk menaruhnya",
   "Preview": "Pratinjau", "Previous track": "Lagu sebelumnya", "Private table": "Meja privat", "Progress": "Progres", "Public table": "Meja publik", "Public tables": "Meja publik",
   "Puzzle": "Puzzle", "Puzzle complete!": "Puzzle selesai!", "Reduce motion": "Kurangi gerakan", "Reset": "Reset", "Reset all progress?": "Reset semua progres?",
@@ -36,11 +36,10 @@ export const ID = {
   "a cozy jigsaw café": "kafe jigsaw yang nyaman", "pieces are very tiny on a phone. Play anyway?": "keping sangat kecil di HP. Tetap main?",
   // rail, trays, packs, code-built text
   "Tidy": "Rapikan", "Edges": "Tepi", "Colours": "Warna", "Extras": "Lainnya", "Peek": "Intip", "New": "Baru", "More": "Lainnya", "Sort": "Urutkan", "View": "Lihat",
-  "Pieces in the frame": "Keping di bingkai", "All": "Semua", "Cozy café": "Kafe nyaman", "Desk life": "Meja kerja", "From Angel's games": "Dari game Angel",
+  "Pieces in the frame": "Keping di bingkai", "All": "Semua", "Cozy café": "Kafe nyaman", "Desk life": "Meja kerja",
   "Continue": "Lanjutkan", "Next": "Berikutnya", "Café wall (": "Dinding kafe (", "Your puzzle": "Puzzle-mu", "pieces": "keping", "Your first puzzle": "Puzzle pertamamu", "Today's puzzle": "Puzzle hari ini",
   "Mon Tue Wed Thu Fri Sat Sun": "Sen Sel Rab Kam Jum Sab Min", "1 day": "1 hari", "days in a row": "hari berturut-turut",
-  "{n} more puzzles to unlock": "Buka setelah {n} puzzle lagi", "1 more puzzle to unlock": "Buka setelah 1 puzzle lagi", "locked": "terkunci",
-  "Finish a puzzle and it hangs here, framed.": "Selesaikan puzzle, nanti digantung di sini, berbingkai.", "Unlocked": "Terbuka",
+  "Finish a puzzle and it hangs here, framed.": "Selesaikan puzzle, nanti digantung di sini, berbingkai.", 
   "puzzles finished": "puzzle selesai", "pieces placed": "keping terpasang", "Finished in": "Selesai dalam", "with": "dengan", "moves": "langkah", "of": "dari",
   "Best streak:": "Rentetan terbaik:", "joins": "sambungan", "in a row.": "berturut-turut.", "Together:": "Bareng:", "Your puzzle is saved.": "Puzzle-mu tersimpan.",
   "Puzzle will be": "Puzzle jadi", "quality": "kualitas", "excellent": "sangat bagus", "good": "bagus", "okay": "lumayan", "low": "rendah", "Drag the box or its handles to crop the picture.": "Geser kotak atau sudutnya untuk memotong gambar.",
@@ -67,14 +66,16 @@ export const ID = {
   "Music": "Musik", "Art": "Gambar", "Tools": "Alat", "Made by Gianne Angely (Angel's Desk).": "Dibuat oleh Gianne Angely (Angel's Desk).",
   "Café, Rainy day and Night owl: original tracks made in code for Pieceful.": "Café, Rainy day dan Night owl: lagu orisinal yang dibuat dengan kode untuk Pieceful.",
   "The Cozy café and Desk life pictures: Gianne Angely, made with Google Flow.": "Gambar Kafe nyaman dan Meja kerja: Gianne Angely, dibuat dengan Google Flow.",
-  "Pictures from Angel's games: Cake Tower, Claw Friends, Owl Stare and Scaredy Bat art.": "Gambar dari game Angel: art Cake Tower, Claw Friends, Owl Stare dan Scaredy Bat.",
   "The frame and the café wall shelf: Gianne Angely, made with Google Flow.": "Bingkai dan rak dinding kafe: Gianne Angely, dibuat dengan Google Flow.",
   "Font: Fredoka (SIL Open Font License). Engine: Phaser 3 (MIT). Sound effects: made in code.": "Font: Fredoka (SIL Open Font License). Engine: Phaser 3 (MIT). Efek suara: dibuat dengan kode.",
   "CC0 (public domain)": "CC0 (domain publik)",
   // pictures
   "Painting corner": "Pojok melukis", "Desk at night": "Meja di malam hari", "Cake Tower": "Cake Tower", "Claw Friends": "Claw Friends", "Scaredy Bat": "Scaredy Bat", "Owl Stare": "Owl Stare",
   "Your photo": "Fotomu", "Pack complete!": "Pack lengkap!", "Play {name}": "Main {name}", "{name}: coming soon": "{name}: segera hadir",
-  "Next pack opens:": "Pack berikutnya terbuka:", "To fill": "Belum diisi",
+  "To fill": "Belum diisi",
+  "The border is done!": "Bingkai luarnya beres!", "Halfway there!": "Sudah setengah jalan!",
+  "Double-click a piece to turn it.": "Klik dua kali keping untuk memutarnya.", "Double-tap a piece to turn it.": "Ketuk dua kali keping untuk memutarnya.",
+  "That picture could not be opened. Try a JPG or PNG.": "Gambar itu tidak bisa dibuka. Coba JPG atau PNG.",
 };
 let lang = "en";
 export const t = (s) => (lang === "id" ? ID[s] ?? s : s);

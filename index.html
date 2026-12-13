@@ -102,15 +102,6 @@
   .tile small { font-size: 13px; color: var(--muted); padding: 0 2px; }
   .tile.sel { box-shadow: 0 3px 0 var(--edge), 0 0 0 3px var(--pink); }
   .tile .pic { position: relative; display: block; border-radius: 9px; overflow: hidden; }
-  /* locked: full-colour card, the picture dimmed and softly blurred under a lock badge, a readable progress line */
-  .tile.locked { cursor: default; }
-  .tile.locked img { filter: blur(1.6px) saturate(.85) brightness(.72); transform: scale(1.04); }
-  .lockbadge { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; transform: translate(-50%, -50%); display: grid; place-items: center;
-    border-radius: 50%; background: var(--cream); border: 2.5px solid var(--ink); box-shadow: 0 3px 0 var(--edge), 0 6px 14px rgba(40,20,10,.35); }
-  .lockbadge svg { width: 24px; height: 24px; color: #a3304f; }
-  .tile small.lockline { display: grid; gap: 4px; color: var(--ink2); font-weight: 600; font-size: 13px; }
-  .lockline i { display: block; height: 7px; border-radius: 99px; background: #f1dfc8; border: 1.5px solid var(--ink); overflow: hidden; }
-  .lockline b { display: block; height: 100%; background: var(--pink); min-width: 4px; }
   .foot { display: flex; gap: var(--s2) var(--s3); align-items: center; padding: var(--s3); border-top: 2px dashed #e7d3b8; flex-wrap: wrap; }
   #pickStep1 > .foot { justify-content: center; }
   .foot .go { margin-left: auto; }
@@ -243,7 +234,6 @@
   .card { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); background: var(--cream); padding: 18px 24px; border-radius: 22px; z-index: 7;
     border: 3px solid var(--ink); box-shadow: 0 6px 0 rgba(122,74,46,.22), 0 18px 40px rgba(50,25,8,.35); text-align: center; width: min(360px, calc(var(--vw) - 40px)); box-sizing: border-box; }
   .card p { margin: 0 0 12px; }
-  /* title card: shown at start, never blocks the table; the first touch, click or key anywhere closes it */
   /* home: the New puzzle window, full screen, with a big welcome and the three ways to start */
   #picker.home { inset: 0; left: 0; top: 0; transform: none; width: auto; max-height: none; height: auto; border-radius: 0; border: 0; animation: none;
     background: radial-gradient(ellipse 80% 60% at 20% 0%, #fff3e2, rgba(255,243,226,0) 70%), var(--cream); }
@@ -256,29 +246,9 @@
   .brand { text-align: center; margin-bottom: 14px; }
   .brand h1 { margin: 0; font: 700 clamp(46px, 8vw, 78px)/1 "Fredoka", system-ui, sans-serif; color: var(--pink); -webkit-text-stroke: 2.5px var(--ink); paint-order: stroke fill; text-shadow: 0 5px 0 rgba(122,74,46,.25); }
   .brand p { margin: 6px 0 0; font-weight: 600; font-size: 17px; }
-  .acts { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; }
-  .act { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 14px; align-items: center; text-align: left; padding: 16px 18px;
-    border: 3px solid var(--ink); border-radius: 22px; background: var(--paper); box-shadow: 0 5px 0 var(--edge), 0 12px 26px rgba(50,25,8,.12); transition: transform .12s ease, box-shadow .12s ease; }
-  .act:hover { transform: translateY(-3px) rotate(-.4deg); box-shadow: 0 8px 0 var(--edge), 0 16px 30px rgba(50,25,8,.16); }
-  .act .ai { grid-row: span 2; width: 58px; height: 58px; border-radius: 18px; display: grid; place-items: center; border: 2.5px solid var(--ink); background: var(--butter); }
-  .act .ai svg { width: 32px; height: 32px; }
-  .act b { font-size: 19px; color: var(--ink2); }
-  .act small { font-size: 14px; color: var(--muted); font-weight: 500; }
-  .act.upl { background: #ffe9ef; } .act.upl .ai { background: var(--pink); }
-  .act.tog { background: #e6f4ec; } .act.tog .ai { background: #a8e0c4; }
   .pick-h { margin: 22px 2px 4px; font-size: 18px; }
   #picker.home .chips, #picker.home #pickList, #picker.home #pickStep1 > .foot { max-width: 1100px; margin-left: auto; margin-right: auto; width: 100%; box-sizing: border-box; }
-  @media (max-width: 600px) { .hero { padding: 40px 12px 4px; } .acts { gap: 10px; } .act { padding: 12px 14px; } .act .ai { width: 48px; height: 48px; } .act b { font-size: 17px; } }
-  .title-card { position: fixed; left: 50%; top: 46%; transform: translate(-50%, -50%); text-align: center; pointer-events: none; z-index: 7;
-    background: rgba(255,248,238,.95); border: 3px solid var(--ink); border-radius: 28px; padding: 18px 40px 22px;
-    box-shadow: 0 7px 0 rgba(122,74,46,.22), 0 24px 60px rgba(50,25,8,.4); transition: opacity .35s ease, transform .35s ease; }
-  .title-card.gone { opacity: 0; transform: translate(-50%, -56%); }
-  .title-card.gone button { pointer-events: none; }
-  .title-card h1 { margin: 0; font: 700 clamp(44px, 9vw, 76px)/1 "Fredoka", system-ui, sans-serif; color: var(--pink); -webkit-text-stroke: 2.5px var(--ink);
-    paint-order: stroke fill; text-shadow: 0 5px 0 rgba(122,74,46,.25); letter-spacing: .5px; }
-  .title-card p { margin: 6px 0 14px; font-weight: 600; }
-  .title-card button { pointer-events: auto; font-size: 17px; padding: 8px 26px; }
-
+  @media (max-width: 600px) { .hero { padding: 40px 12px 4px; } }
   @keyframes pop { from { opacity: 0; scale: .95; } to { opacity: 1; scale: 1; } }
   .modal:not([hidden]), .card:not([hidden]), .menu:not([hidden]), .win:not([hidden]), #done:not([hidden]) { animation: pop .16s ease-out; }
   @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
@@ -341,11 +311,7 @@
   @media (max-width: 600px) { .homecorner { top: var(--s2); left: var(--s2); right: var(--s2); justify-content: space-between; pointer-events: none; } .cb { pointer-events: auto; } }   /* phones: one each side of the logo */
   @media (max-width: 600px) { .hb { width: auto; min-width: 60px; font-size: 12px; padding: 6px 7px 5px; border-radius: 15px; white-space: nowrap; } .homebar { gap: 6px; } .play b { font-size: 24px; } .hero { padding-top: 22px; }
     .play { min-width: 0; width: 100%; padding: var(--s3); } .play .ai { width: 48px; height: 48px; } .week { gap: 3px; } .week .d { width: 36px; } .week .d i { width: 28px; height: 28px; } }
-  /* tiles: one height for every card (the lock note sits on the picture), a stamp on finished pictures */
-  .tile .pic .locknote { position: absolute; left: 0; right: 0; bottom: 0; padding: 4px 6px 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: rgba(255,248,238,.94); border-top: 2px solid var(--ink); display: grid; gap: 3px; font-size: 12px; font-weight: 600; color: var(--ink2); }
-  .tile .pic .locknote i { display: block; height: 6px; border-radius: 99px; background: #f1dfc8; border: 1.5px solid var(--ink); overflow: hidden; }
-  .tile .pic .locknote b { display: block; height: 100%; background: var(--pink); min-width: 4px; }
-  .lockbadge { top: 40%; }
+  /* tiles: a stamp on finished pictures */
   .stamp { position: absolute; right: 6px; top: 6px; width: 30px; height: 30px; border-radius: 50%; background: var(--butter); border: 2.5px solid var(--ink); display: grid; place-items: center; transform: rotate(-12deg); box-shadow: 0 2px 0 var(--edge); }
   .stamp svg { width: 17px; height: 17px; color: #c2476a; stroke-width: 2.8; }
   .chip small { font-weight: 500; color: var(--muted); margin-left: 4px; font-size: 12.5px; }
@@ -354,11 +320,10 @@
   .wallscroll { flex: 1; overflow-y: auto; background: repeating-linear-gradient(90deg, #f7e3e7 0 26px, #fbefe9 26px 52px); border-top: 2.5px solid var(--ink); }
   .packs { display: flex; gap: var(--s3); padding: var(--s3); flex-wrap: wrap; align-items: flex-start; }
   .pack { flex: 1 1 200px; background: var(--paper); border: 2.5px solid var(--ink); border-radius: 16px; padding: var(--s3); box-shadow: 0 3px 0 var(--edge); }
-  .pack.locked { opacity: .7; }
   .pack h4 { margin: 0 0 var(--s2); display: flex; justify-content: space-between; font-size: 15px; color: var(--ink2); }
   .pack h4 small { color: var(--muted); font-weight: 600; }
   .pack .dots { display: flex; gap: 4px; flex-wrap: wrap; }
-  .pack .dots img { width: 30px; height: 30px; object-fit: cover; border-radius: 50%; border: 2px solid var(--ink); }
+  .pack .dots img { width: 30px; height: 30px; box-sizing: border-box; object-fit: cover; border-radius: 50%; border: 2px solid var(--ink); }   /* (border inside: a pack of 8 stays on one line on a phone) */
   .pack .dots img.sketch, .wall .slot .ph { filter: grayscale(1) contrast(1.9) brightness(1.18) sepia(.35) opacity(.55); }   /* a faint pencil sketch of the picture */
   .pack.complete { background: #fff6d6; }
   .wall .slot { cursor: pointer; }
@@ -388,10 +353,6 @@
   .shelf .cat { height: 92px; }
   @media (max-width: 600px) { .wall figure { width: 150px; } .wall { gap: 30px 16px; } .shelf img { height: 52px; } .shelf .cat { height: 64px; } }
   /* ---- finish card extras ---- */
-  .unlock { margin: 10px 18px 0; padding: 8px 10px; border-radius: 14px; background: #fff3e2; border: 2px dashed var(--ink); display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 14.5px; font-weight: 600; }
-  .unlock .thumbs { display: flex; gap: 4px; }
-  .unlock .thumbs img { width: 40px; height: 30px; object-fit: cover; border-radius: 5px; border: 2px solid var(--ink); }
-  .unlock .pill { margin-left: auto; padding: 4px 12px; font-size: 14px; }
   #done .row .pill { padding: 6px 13px; }
   #done h2 { animation: bounce .7s cubic-bezier(.3,1.6,.5,1) both .9s; }
   @keyframes bounce { from { transform: scale(.4); opacity: 0; } to { transform: none; opacity: 1; } }
@@ -603,7 +564,6 @@
   <button class="x" id="doneClose" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
   <h2>Puzzle complete!</h2>
   <ul class="stats" id="doneStats"></ul>
-  <div class="unlock" id="doneUnlock" hidden></div>
   <div class="row"><button class="pill" id="replayBtn">Watch time-lapse</button><button class="pill" id="wallBtn">Hang it on the wall</button><button class="pill" id="again">Home</button><button class="pill go" id="nextBtn">Next picture</button></div>
   <div class="foot"><div><p id="doneText"></p><p id="doneGame"></p></div><button class="pill" id="downloadBtn" title="Save the picture" aria-label="Save the picture"><svg viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/></svg></button></div>
 </div>

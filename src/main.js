@@ -17,7 +17,7 @@ const OS_REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
 let REDUCED = OS_REDUCED;   // OS setting or the player's "Reduce motion" box (set in ui.init)
 const params = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
-const LONG = TOUCH ? 1400 : 2048;   // picture long side: keeps the atlas under 4096 (2400 on phones)
+const LONG = 2048;   // picture long side (the pack pictures are 2048 px); phones may use less, see fitLong
 const DEFAULT_REF = "pack/cafe/storefront";
 const R1 = (v) => Math.round(v * 10) / 10;   // time-lapse positions, 0.1 px
 const clampN = (n) => Math.max(MIN_N, Math.min(MAX_N, Math.round(Number(n) || 48)));
@@ -28,14 +28,7 @@ function makePuzzle(count, seed, img, style) {
   const puz = cut(W, H, cols, rows, seed, style);
   const s = Math.min(puz.cw, puz.ch);
   const sw = Math.ceil(puz.cw + puz.pad * 2), sh = Math.ceil(puz.ch + puz.pad * 2);
-  // pieces are packed into a power-of-two atlas so the GPU can mipmap it: small pieces stay smooth when zoomed out
-  const n = puz.pieces.length, pot = (v) => 2 ** Math.ceil(Math.log2(Math.max(1, v)));
-  let pack = null;
-  for (let Wp = pot(sw); Wp <= 4096; Wp *= 2) {
-    const per = Math.floor(Wp / sw), Hp = pot(Math.ceil(n / per) * sh);
-    if (Hp <= 4096 && (!pack || Wp * Hp < pack.Wp * pack.Hp)) pack = { Wp, Hp, per };
-  }
-  pack ??= { Wp: cols * sw, Hp: rows * sh, per: cols };
+  const n = puz.pieces.length, pack = atlasPack(sw, sh, n) ?? { Wp: cols * sw, Hp: rows * sh, per: cols };
   const atlas = document.createElement("canvas");
   atlas.width = pack.Wp; atlas.height = pack.Hp;
   const g = atlas.getContext("2d");
@@ -65,6 +58,36 @@ function makePuzzle(count, seed, img, style) {
     p.path = new Path2D(); trace(p.path, p.outline, p.x, p.y);   // cell-local, for hit tests
   }
   return { ...puz, W, H, L, img, atlas, shadow, seed, count, ...boxSize(W, H) };
+}
+
+// pieces are packed into a power-of-two atlas so the GPU can mipmap it: small pieces stay smooth when zoomed out
+function atlasPack(sw, sh, n) {
+  const pot = (v) => 2 ** Math.ceil(Math.log2(Math.max(1, v)));
+  let pack = null;
+  for (let Wp = pot(sw); Wp <= 4096; Wp *= 2) {
+    const per = Math.floor(Wp / sw), Hp = pot(Math.ceil(n / per) * sh);
+    if (Hp <= 4096 && (!pack || Wp * Hp < pack.Wp * pack.Hp)) pack = { Wp, Hp, per };
+  }
+  return pack;
+}
+// Phones keep the piece atlas within 2048 x 4096 (GPU memory). Instead of one small picture size for every puzzle, each
+// puzzle gets the biggest picture that still packs into that: pieces stay sharper when zoomed in (48 pieces: 1872 px, not 1400)
+const PHONE_ATLAS = 2048 * 4096;
+function fitLong(pic, count) {
+  if (!TOUCH) return pic;
+  const W = pic.width, H = pic.height, L0 = Math.max(W, H);
+  const fits = (L) => {
+    const w = (W * L) / L0, h = (H * L) / L0, { cols, rows } = gridFor(count, w, h), cw = w / cols, ch = h / rows, pad = Math.ceil(Math.min(cw, ch) * 0.36) + 2;
+    const p = atlasPack(Math.ceil(cw + pad * 2), Math.ceil(ch + pad * 2), cols * rows);
+    return p && p.Wp * p.Hp <= PHONE_ATLAS;
+  };
+  let L = L0;
+  while (L > 1000 && !fits(L)) L -= 16;
+  if (L >= L0) return pic;
+  const c = document.createElement("canvas");
+  c.width = Math.round((W * L) / L0); c.height = Math.round((H * L) / L0);
+  const g = c.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(pic, 0, 0, c.width, c.height);
+  return c;
 }
 
 // ---- table layout: an even lattice of slots in rings around the frame (like tanggle's starting layout) ----
@@ -166,17 +189,12 @@ function trayRects(puz, portrait) {
     let y = -rim - peek;
     TRAYS.forEach(([name], k) => { out.push({ name, x0: x1 - w, x1, y0: y, y1: y + hs[k] }); y += hs[k] + g; });
   } else {
-    const gx = g * 1.8, total = W + 2 * rim - 2 * gx, ws = sizes(total, cw), y0 = H + rim + g * 1.6;
-    if (ws) {
-      const h = fit(H, ws[0]);
-      let x = -rim;
-      TRAYS.forEach(([name], k) => { out.push({ name, x0: x, x1: x + ws[k], y0, y1: y0 + h }); x += ws[k] + gx; });
-    } else {   // narrow phones: Edges gets the full width, Colours and Extras share a second row
-      const h = fit(H, W + 2 * rim), h2 = Math.max(ch * 1.3 + pad * 2 + 2 * trayRim(cw * 2, ch * 2), h * 0.6), half = (total + g) * 0.58;
-      out.push({ name: TRAYS[0][0], x0: -rim, x1: W + rim, y0, y1: y0 + h });
-      out.push({ name: TRAYS[1][0], x0: -rim, x1: -rim + half, y0: y0 + h + g * 1.4, y1: y0 + h + g * 1.4 + h2 });
-      out.push({ name: TRAYS[2][0], x0: -rim + half + g, x1: W + rim, y0: y0 + h + g * 1.4, y1: y0 + h + g * 1.4 + h2 });
-    }
+    // tall screens: Edges gets the full width (its pieces lie in a readable grid, not a tall thin pile); Colours and Extras share a second row
+    const gx = g * 1.8, total = W + 2 * rim - 2 * gx, y0 = H + rim + g * 1.6;
+    const h = fit(H, W + 2 * rim), h2 = Math.max(ch * 1.3 + pad * 2 + 2 * trayRim(cw * 2, ch * 2), h * 0.6), half = (total + g) * 0.58;
+    out.push({ name: TRAYS[0][0], x0: -rim, x1: W + rim, y0, y1: y0 + h });
+    out.push({ name: TRAYS[1][0], x0: -rim, x1: -rim + half, y0: y0 + h + g * 1.4, y1: y0 + h + g * 1.4 + h2 });
+    out.push({ name: TRAYS[2][0], x0: -rim + half + g, x1: W + rim, y0: y0 + h + g * 1.4, y1: y0 + h + g * 1.4 + h2 });
   }
   const r = Math.min(...out.map((t) => trayRim(t.x1 - t.x0, t.y1 - t.y0)));   // one rim for all trays, so their wooden edges line up
   for (const t of out) Object.assign(t, { ix0: t.x0 + r, iy0: t.y0 + r, ix1: t.x1 - r, iy1: t.y1 - r });
@@ -226,6 +244,11 @@ class Desk extends Phaser.Scene {
 
   init(data) {
     this.building = true;   // until create() has laid out the new board, nothing may be saved (it would mix old and new)
+    // Phaser reuses this Scene object on restart: whatever the last puzzle left behind goes (its frame was destroyed with it,
+    // its colour keys belong to another picture, a time-lapse cut short would block saving)
+    this.run = (this.run ?? 0) + 1;
+    clearTimeout(this.saveTimer);
+    Object.assign(this, { saveTimer: null, frameImg: null, _hues: null, replaying: false, turning: null, slide: null, wz: null, lastTap: null, remoteUp: null, glideTw: null, finishRect: null });
     this.saved = data.save ?? null;
     this.item = data.item; this.picture = data.picture;
     this.count = this.saved?.count ?? data.count ?? Number(params.get("n") ?? 48);
@@ -312,7 +335,10 @@ class Desk extends Phaser.Scene {
     this.input.on("pointerup", (p) => this.up(p));
     this.input.on("pointerupoutside", (p) => this.up(p));
     this.input.on("wheel", (p, _o, _dx, dy) => this.zoomTo(p.x, p.y, Math.exp(-dy * 0.0015)));
-    this.scale.on("resize", () => this.fit(false));
+    // a resized window (or a phone turned) refits the table; a finished picture stays framed above its card
+    const onResize = () => (this.finished && !this.replaying && this.finishRect ? this.fit(false, this.finishRect, ui.cardSpace()) : this.fit(false));
+    this.scale.on("resize", onResize);
+    this.events.once("shutdown", () => this.scale.off("resize", onResize));   // (the scale manager outlives the scene)
 
     // play clock: pauses while the tab is hidden; survives reloads through the save
     // IndexedDB may not finish while the page closes, so the clock is also kept in localStorage
@@ -330,6 +356,7 @@ class Desk extends Phaser.Scene {
       onUpdate: () => { for (const fx of this.glows.values()) if (fx.outerStrength !== undefined) fx.outerStrength = 2 + 5 * this.glowPulse.a; } });
     this.forceGlow = false;
     ui.newPuzzle(this);
+    if (this.hard && !this.saved) this.time.delayedCall(900, () => ui.note(tr(TOUCH ? "Double-tap a piece to turn it." : "Double-click a piece to turn it.")));   // how to turn, said once as it starts
     this.updateGlow();
     this.building = false;
     if (!this.saved) this.saveSoon();
@@ -461,7 +488,7 @@ class Desk extends Phaser.Scene {
       if (!e.offsetParent && getComputedStyle(e).position !== "fixed") continue;
       const r = e.getBoundingClientRect();
       if (!r.width || !r.height || getComputedStyle(e).display === "none") continue;
-      const k = e.dataset.edge === "hud" ? (innerWidth <= 700 ? "top" : null) : e.dataset.edge;
+      const k = e.dataset.edge === "hud" ? (innerWidth <= 700 ? "top" : null) : e.dataset.edge === "bar" ? (SIDE_CARD.matches ? "right" : "bottom") : e.dataset.edge;   // (the phone bar stands on the right when the phone is on its side)
       if (k === "top") o.top = Math.max(o.top, r.bottom);
       if (k === "bottom") o.bottom = Math.max(o.bottom, innerHeight - r.top);
       if (k === "left") o.left = Math.max(o.left, r.right);
@@ -971,7 +998,7 @@ class Desk extends Phaser.Scene {
     if (!REDUCED && ui.opts.confetti) this.time.delayedCall(500, () => confetti());
     this.saveNow();
     lib.addToGallery({ ref: this.item.ref, title: this.item.title, game: this.item.game, pieces: this.puz.pieces.length, daily: this.daily ?? null,
-      ms: Math.round(this.clock.base), at: Date.now(), thumb: lib.thumb(this.puz.img) }).then((list) => { ui.galleryChanged(list); ui.unlocked(list); });
+      ms: Math.round(this.clock.base), at: Date.now(), thumb: lib.thumb(this.puz.img) }).then((list) => { ui.galleryChanged(list); ui.packDone(list); });
     if (this.daily) ui.dailyDone(this.daily);
     progress.lifetime(this.puz.pieces.length);
   }
@@ -991,17 +1018,19 @@ class Desk extends Phaser.Scene {
   }
   // pieces into the frame: a bell at 25 / 50 / 75 % and a music-box run when the whole border is in (once each)
   milestones(mine) {
-    const n = this.puz.pieces.length, b = this.board, st = this.stats, have = new Set(st.marks ?? []);
+    const n = this.puz.pieces.length, b = this.board, st = this.stats, have = new Set(st.marks ?? []), added = [];
     if (done(b)) return;
     let placed = 0, edges = 0, edgeN = 0;
     for (let i = 0; i < n; i++) { const l = this.locked(i); placed += l; if (isEdge(b, i)) { edgeN++; edges += l; } }
-    let sound = null;
-    for (const m of [25, 50, 75]) if (!have.has(m) && placed / n >= m / 100) { have.add(m); sound = "milestone"; }
-    if (!have.has("edges") && edges === edgeN && n >= 12) { have.add("edges"); sound = "edges"; }
+    for (const m of [25, 50, 75]) if (!have.has(m) && placed / n >= m / 100) { have.add(m); added.push(m); }
+    if (!have.has("edges") && edges === edgeN && n >= 12) { have.add("edges"); added.push("edges"); }
     st.marks = [...have];
-    if (!sound) return;
-    if (mine) audio.play(sound);
+    if (!added.length) return;
+    if (mine) audio.play(added.includes("edges") ? "edges" : "milestone");
     ui.cheer();
+    // a few words too (the bell is easy to miss with the sound off): the border, and halfway
+    if (added.includes("edges")) ui.note(tr("The border is done!"));
+    else if (added.includes(50)) ui.note(tr("Halfway there!"));
   }
   elapsed() { return this.clock.base + (this.clock.since ? performance.now() - this.clock.since : 0); }
   pause(hidden) {
@@ -1019,6 +1048,7 @@ class Desk extends Phaser.Scene {
   async timelapse() {
     if (!this.rec || this.replaying || !this.finished) return;
     this.replaying = true;
+    const run = this.run, gone = () => run !== this.run;   // a new puzzle started while this played: stop, touch nothing
     const real = this.board, { cols, rows, cw, ch } = this.puz, n = cols * rows, rb = createBoard(cols, rows, cw, ch);
     for (let i = 0; i < n; i++) { rb.x[i] = this.rec.start[2 * i]; rb.y[i] = this.rec.start[2 * i + 1]; }
     this.board = rb;
@@ -1031,9 +1061,11 @@ class Desk extends Phaser.Scene {
     this.fit(true);
     this.syncAll();
     await new Promise((r) => this.time.delayedCall(REDUCED ? 0 : 800, r));
+    if (gone()) return;
     const homeFixed = (k) => Math.abs(rb.x[k] - (k % cols) * cw) < 0.5 && Math.abs(rb.y[k] - ((k / cols) | 0) * ch) < 0.5, turned = (k) => this.rot[k] !== 0;
     const evs = this.rec.ev, ms = REDUCED ? 0 : Math.max(25, Math.min(260, 11000 / Math.max(1, evs.length)));
     for (const e of evs) {
+      if (gone()) return;
       if (!this.replaying) break;
       const before = new Map(), after = [];
       if (e[0] === "r") { this.rot[e[1]] = e[2]; this.sync(e[1]); if (ms) await new Promise((r) => this.time.delayedCall(ms, r)); continue; }
@@ -1060,6 +1092,7 @@ class Desk extends Phaser.Scene {
       }
       after.forEach((k, q) => { rb.x[k] = to[q][0]; rb.y[k] = to[q][1]; this.sync(k); });
     }
+    if (gone()) return;
     this.board = real;
     this.rot = realRot;
     this.syncAll();
@@ -1174,18 +1207,15 @@ const progress = {
 };
 // today's puzzle: the same picture, cut and size for everyone on this day (seeded by the date, no server)
 async function dailyPuzzle(day = dayKey()) {
-  const packs = await lib.loadPacks(), pool = packs.filter((p) => !p.unlock).flatMap((p) => p.images.map((i) => ({ ref: `pack/${p.id}/${i.id}`, img: i })));
+  const packs = await lib.loadPacks(), pool = packs.flatMap((p) => p.images.map((i) => ({ ref: `pack/${p.id}/${i.id}`, img: i })));
   const h = hashStr(`pieceful-${day}`), pick = pool[h % pool.length];
   return { day, ref: pick.ref, title: pick.img.title, thumb: `packs/${pick.img.thumb ?? pick.img.src}`, n: DAILY_N, seed: h % 1e9 };
 }
 const DAILY_N = 36, FIRST_N = 24;
-// which packs are open: a pack opens once enough puzzles are finished (packs.json "unlock"), or when the pack before it is complete
+// how far each pack is: pictures finished and whether all are (every pack is open, always)
 function packState(packs, gal) {
   const done = new Set(gal.map((e) => e.ref)), out = new Map();
-  packs.forEach((p, k) => {
-    const got = p.images.filter((i) => done.has(`pack/${p.id}/${i.id}`)).length, prev = k > 0 ? out.get(packs[k - 1].id) : null;
-    out.set(p.id, { got, complete: got === p.images.length, open: !p.unlock || p.unlock <= gal.length || !!prev?.complete });
-  });
+  for (const p of packs) { const got = p.images.filter((i) => done.has(`pack/${p.id}/${i.id}`)).length; out.set(p.id, { got, complete: got === p.images.length }); }
   return out;
 }
 const streakText = (n) => (n === 1 ? t("1 day") : `${n} ${t("days in a row")}`);
@@ -1199,7 +1229,7 @@ function newestSave(idb) {
 }
 
 const tr = t;   // (inside Desk, `t` is often a tray)
-const applyLang = () => { setLang(ui.lang); ui.showCredits(); if (!$("picker").hidden) ui.renderPicker(); if (!$("gallery").hidden) ui.openGallery(); if (!$("pickHero").hidden && !$("picker").hidden) ui.fillHome(null); ui.showSettings(); desk()?.labelTrays(); };
+const applyLang = () => { setLang(ui.lang); ui.showCredits(); if (!$("picker").hidden) ui.renderPicker(); if (!$("gallery").hidden) ui.openGallery(); if (!$("pickHero").hidden && !$("picker").hidden) ui.fillHome(null); ui.showSettings(); const d = desk(); if (d?.puz) { d.labelTrays(); ui.names(d); } };
 
 // ---- first-move coach: a hand (no words) shows a piece going into the box, until the player has put one in ----
 const coach = {
@@ -1325,7 +1355,8 @@ const ui = {
     addEventListener("keydown", (e) => {
       if (e.key !== "Escape") return;
       if (!$("together").hidden) $("togetherClose").click();
-      for (const id of ["picker", "gallery", "preview", "warn", "settings", "zones"]) $(id).hidden = true;
+      for (const id of ["gallery", "preview", "warn", "settings", "zones"]) $(id).hidden = true;
+      if (!$("picker").classList.contains("home")) $("picker").hidden = true;   // the home screen is a screen, not a window: Esc does not drop to the table
       this.closeMenus();
       $("previewBtn").classList.remove("on");
     });
@@ -1404,7 +1435,8 @@ const ui = {
     m.hidden = false; $(btn).classList.add("on");
     const W = m.offsetWidth, H = m.offsetHeight, clampX = (x) => Math.max(8, Math.min(innerWidth - W - 8, x)), clampY = (y) => Math.max(8, Math.min(innerHeight - H - 8, y));
     // next to the button, on the side with room: right of a left rail, left of a right rail, above a bottom dock, else below
-    if (b.top > innerHeight * 0.6) { m.style.left = `${clampX(b.left + b.width / 2 - W / 2)}px`; m.style.top = `${Math.max(8, b.top - H - 10)}px`; }
+    if (b.left > innerWidth * 0.75 && b.top > 60 && SIDE_CARD.matches) { m.style.left = `${Math.max(8, b.left - W - 10)}px`; m.style.top = `${clampY(b.top + b.height / 2 - H / 2)}px`; }   // the bar standing on the right (phone on its side)
+    else if (b.top > innerHeight * 0.6) { m.style.left = `${clampX(b.left + b.width / 2 - W / 2)}px`; m.style.top = `${Math.max(8, b.top - H - 10)}px`; }
     else if (b.right < innerWidth * 0.25 && b.top > 60) { m.style.left = `${b.right + 10}px`; m.style.top = `${clampY(b.top + b.height / 2 - H / 2)}px`; }
     else if (b.left > innerWidth * 0.75 && b.top > 60) { m.style.left = `${b.left - W - 10}px`; m.style.top = `${clampY(b.top + b.height / 2 - H / 2)}px`; }
     else { m.style.left = `${clampX(b.left + b.width / 2 - W / 2)}px`; m.style.top = `${b.bottom + 10}px`; }
@@ -1516,6 +1548,7 @@ const ui = {
   },
   setTimer(on) { $("timer").hidden = !on; $("timerToggle").checked = on; },
   setPreview(on) {
+    if (on && desk()?.mystery) return;   // (the P key too) a mystery puzzle has no preview
     if (on) this.placePreview();
     $("preview").hidden = !on; $("previewBtn").classList.toggle("on", on);
   },
@@ -1531,7 +1564,10 @@ const ui = {
     let item = await lib.find(ref);
     const crop = !o.plain && item && ref === this.cropRef && !fullCrop(this.crop) ? { ...this.crop } : null;
     item ??= await lib.find(DEFAULT_REF);
-    desk().scene.restart({ item, picture: await lib.picture(item, LONG, crop), count: n, seed: o.seed ?? this.pickSeed ?? Date.now() % 1e9,
+    let picture;
+    try { picture = fitLong(await lib.picture(item, LONG, crop), n); }
+    catch { $("loading").hidden = true; this.note(t("That picture could not be opened. Try a JPG or PNG.")); this.openPicker(); return; }
+    desk().scene.restart({ item, picture, count: n, seed: o.seed ?? this.pickSeed ?? Date.now() % 1e9,
       hard: !o.plain && $("hardMode").checked, mystery: !o.plain && $("mystery").checked, crop, announce: true, daily: o.daily ?? null, style: this.opts.style });
     this.pickSeed = null;
   },
@@ -1576,6 +1612,8 @@ const ui = {
       const f = $("photoFile").files[0];
       $("photoFile").value = "";
       if (!f) return;
+      // a file the browser cannot open (not a picture, or e.g. HEIC on some browsers) is not kept
+      try { (await createImageBitmap(f)).close?.(); } catch { this.note(t("That picture could not be opened. Try a JPG or PNG.")); return; }
       this.choice = await lib.addPhoto(f);
       this.cat = "photos";
       await this.renderPicker();
@@ -1659,7 +1697,7 @@ const ui = {
     setTimeout(() => { L.classList.remove("cut"); L.classList.add("settle"); audio.play("click"); }, 1300);
   },
   async renderPicker() {
-    const gal = await lib.gallery(), finished = gal.length, box = $("pickList"), chips = $("cats"), doneRefs = new Set(gal.map((e) => e.ref));
+    const home = $("picker").classList.contains("home"), gal = await lib.gallery(), box = $("pickList"), chips = $("cats"), doneRefs = new Set(gal.map((e) => e.ref));
     const packs = await lib.loadPacks(), photos = await lib.photos();
     const got = (p) => p.images.filter((i) => doneRefs.has(`pack/${p.id}/${i.id}`)).length;
     const cats = [["all", t("All")], ...(photos.length ? [["photos", t("Your photos")]] : []), ...packs.map((p) => [p.id, t(p.title), `${got(p)}/${p.images.length}`])];
@@ -1672,24 +1710,15 @@ const ui = {
       return b;
     }));
     box.replaceChildren();
-    // lock = { done, need } for a pack that is not open yet: the picture shows dimmed with a lock badge and a progress line
-    const tile = (ref, src, title, lock) => {
+    const tile = (ref, src, title) => {
       const b = document.createElement("button");
-      b.className = "tile" + (ref === this.choice ? " sel" : "") + (lock ? " locked" : ""); b.disabled = !!lock; b.dataset.ref = ref;
+      b.className = "tile" + (ref === this.choice && !home ? " sel" : ""); b.dataset.ref = ref;   // (home: nothing is picked yet)
       const pic = document.createElement("span"); pic.className = "pic";
       const im = document.createElement("img"); im.src = src; im.alt = ""; im.loading = "lazy";
       pic.append(im);
-      if (lock) pic.insertAdjacentHTML("beforeend", '<span class="lockbadge"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/><circle cx="12" cy="15.5" r="1.4"/></svg></span>');
       if (doneRefs.has(ref)) pic.insertAdjacentHTML("beforeend", '<span class="stamp" title="Finished"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>');
       const tt = document.createElement("span"); tt.textContent = title;
       b.append(pic, tt);
-      if (lock) {   // the note sits on the picture, so every card has the same height
-        const left = lock.need - lock.done, n = document.createElement("span");
-        n.className = "locknote";
-        n.innerHTML = `<span>${t(left > 1 ? "{n} more puzzles to unlock" : "1 more puzzle to unlock").replace("{n}", left)}</span><i><b style="width:${Math.round((100 * lock.done) / lock.need)}%"></b></i>`;
-        pic.append(n);
-        b.setAttribute("aria-label", `${title}: ${t("locked")}.`);
-      }
       b.onclick = () => { this.choice = ref; for (const o of box.querySelectorAll(".tile")) o.classList.toggle("sel", o === b); this.step(2); };
       box.append(b);
     };
@@ -1699,8 +1728,7 @@ const ui = {
     }
     for (const pack of packs) {
       if (this.cat !== "all" && this.cat !== pack.id) continue;
-      const open = packState(packs, gal).get(pack.id).open;
-      for (const img of pack.images) tile(`pack/${pack.id}/${img.id}`, `packs/${img.thumb ?? img.src}`, img.title, open ? null : { done: finished, need: pack.unlock });
+      for (const img of pack.images) tile(`pack/${pack.id}/${img.id}`, `packs/${img.thumb ?? img.src}`, img.title);
     }
   },
   // Step 2 "Preview & crop": the whole picture, a crop box (drag inside to move, drag a corner to resize) and inside it
@@ -1709,6 +1737,7 @@ const ui = {
     const n = clampN($("count").value), c = $("cutCanvas"), item = this.choice && (await lib.find(this.choice));
     if (!item) return;
     const img = await thumbFor(item);
+    if (img.complete && !img.naturalWidth) return;   // a picture that did not open
     $("pickTitle").textContent = item.title;   // (first: its height is measured below)
     const iw = img.naturalWidth || img.width || 4, ih = img.naturalHeight || img.height || 3;
     if (this.cropRef !== this.choice || !this.crop) { this.cropRef = this.choice; this.crop = clampCrop({ x: 0, y: 0, w: 1, h: 1 }, iw, ih, "center"); }
@@ -1789,7 +1818,7 @@ const ui = {
     // collections: one stamp per picture; a picture not done yet shows as a faint pencil sketch
     $("packList").replaceChildren(...packs.map((p) => {
       const el = document.createElement("div"), ps = st.get(p.id);
-      el.className = "pack" + (ps.open ? "" : " locked") + (ps.complete ? " complete" : "");
+      el.className = "pack" + (ps.complete ? " complete" : "");
       el.innerHTML = `<h4><span></span><small>${ps.got} / ${p.images.length}</small></h4><div class="dots"></div>`;
       el.querySelector("h4 span").textContent = t(p.title);
       el.querySelector(".dots").append(...p.images.map((i) => Object.assign(document.createElement("img"), { src: `packs/${i.thumb ?? i.src}`, alt: t(i.title), title: t(i.title), loading: "lazy",
@@ -1807,9 +1836,8 @@ const ui = {
       if (e.game) f.append(gameLink(e.game));
       if (fresh && k === 0) f.classList.add("new");
     });
-    // an empty dashed slot for every picture still to do in the open packs: the wall is there to be filled
+    // an empty dashed slot for every picture still to do: the wall is there to be filled
     for (const p of packs) {
-      if (!st.get(p.id).open) continue;
       for (const i of p.images) {
         if (doneRefs.has(`pack/${p.id}/${i.id}`)) continue;
         const f = hang(`${p.id}/${i.id}`), c = document.createElement("figcaption"), sm = document.createElement("small");
@@ -1842,13 +1870,18 @@ const ui = {
     if (s.mystery) this.setPreview(false);
     $("count").value = String(s.count);
     $("previewTitle").textContent = s.item.title;
-    $("puzzleName").textContent = `${t(s.item.title)} · ${s.puz.pieces.length} ${t("pieces")}`;
+    this.names(s);
     const c = document.createElement("canvas"), w = 640;
     c.width = w; c.height = Math.round(w * s.puz.H / s.puz.W);
     c.getContext("2d").drawImage(s.puz.img, 0, 0, c.width, c.height);
     $("previewImg").src = c.toDataURL("image/jpeg", 0.85);
     this.progress(s);
     this.tick(s);
+  },
+  // the lines that join a picture title and a count (the language observer only swaps whole known phrases)
+  names(s) {
+    $("puzzleName").textContent = `${t(s.item.title)} · ${s.puz.pieces.length} ${t("pieces")}`;
+    if (s.finished) $("doneText").textContent = `${t(s.item.title)} · ${s.puz.pieces.length} ${t("pieces")} · ${fmt(s.clock.base)}`;
   },
   tick(s) { if (!$("timer").hidden) $("timer").textContent = fmt(s.elapsed()); },
   finished(s, ms) {
@@ -1860,38 +1893,24 @@ const ui = {
       row("piece", B(`${s.puz.pieces.length} ${t("pieces")}`), ` ${t("of")} ${t(s.item.title)}.`),
       row("star", `${t("Best streak:")} `, B(`${st.best} ${t("joins")}`), ` ${t("in a row.")}`));
     const tally = coop.tally();   // at a shared table: who placed the most
-    if (tally) $("doneStats").append(row("piece", "Together: ", ...tally.flatMap((t, k) => [k ? ", " : "", B(t.name), ` ${t.placed}`]), "."));
+    if (tally) $("doneStats").append(row("piece", `${t("Together:")} `, ...tally.flatMap((t, k) => [k ? ", " : "", B(t.name), ` ${t.placed}`]), "."));
     if (s.daily === dayKey()) $("doneStats").append(row("star", `${t("Today's puzzle")} ✓ `, B(streakText(progress.streak() + (progress.has(s.daily) ? 0 : 1))), "."));
     $("doneGame").replaceChildren(...(s.item.game ? [gameLink(s.item.game)] : []));
     $("replayBtn").hidden = !s.rec?.ev.length;
-    $("doneUnlock").hidden = true;
     setTimeout(() => { if ($("warn").hidden && $("gallery").hidden && $("picker").hidden) { $("done").hidden = false; document.body.classList.add("done-up"); this.refitDone(); } }, 900);
   },
 };
-// packs that opened with this finish: thumbnails and "Play it next" on the finish card
-ui.unlocked = async function (list) {
-  const all = await lib.loadPacks(), was = packState(all, list.slice(1)), now = packState(all, list);
-  const packs = all.filter((p) => !was.get(p.id).open && now.get(p.id).open), full = all.find((p) => !was.get(p.id).complete && now.get(p.id).complete);
-  if (full && !packs.length) { this.note(`${t("Pack complete!")} ${t(full.title)} ${now.get(full.id).got} / ${full.images.length}`); audio.play("edges"); }
-  if (!packs.length) return;
-  const el = $("doneUnlock"), imgs = packs.flatMap((p) => p.images.map((i) => ({ ref: `pack/${p.id}/${i.id}`, src: `packs/${i.thumb ?? i.src}` })));
-  el.replaceChildren();
-  el.append(Object.assign(document.createElement("span"), { textContent: `${full ? `${t("Pack complete!")} ` : ""}${t("Unlocked")}: ${packs.map((p) => t(p.title)).join(", ")}` }));
-  const th = document.createElement("span"); th.className = "thumbs";
-  th.append(...imgs.slice(0, 4).map((i) => Object.assign(document.createElement("img"), { src: i.src, alt: "" })));
-  const go = Object.assign(document.createElement("button"), { className: "pill go", textContent: t("Play it next") });
-  go.onclick = () => this.start(imgs[0].ref, desk()?.puz.pieces.length ?? 48, { plain: true });
-  el.append(th, go);
-  el.hidden = false;
-  audio.play("chime");
-  this.refitDone();
+// a finish that completes a pack: a little cheer
+ui.packDone = async function (list) {
+  const all = await lib.loadPacks(), was = packState(all, list.slice(1)), now = packState(all, list), full = all.find((p) => !was.get(p.id).complete && now.get(p.id).complete);
+  if (full) { this.note(`${t("Pack complete!")} ${t(full.title)} ${now.get(full.id).got} / ${full.images.length}`); audio.play("edges"); }
 };
 // the finished picture stays above the finish card, whatever ends up on the card
 ui.refitDone = () => { const d = desk(); if (d?.finished && !d.replaying && d.finishRect) d.fit(true, d.finishRect, ui.cardSpace(), 600); };
 // "Next picture": the next picture in the same pack that is not finished yet (or simply the next one), same piece count
 ui.nextRef = async function (from) {
   const [, packId, imgId] = (from ?? pref("lastRef") ?? DEFAULT_REF).split("/"), packs = await lib.loadPacks(), gal = await lib.gallery(), doneRefs = new Set(gal.map((e) => e.ref));
-  const st = packState(packs, gal), open = packs.filter((p) => st.get(p.id).open).flatMap((p) => p.images.map((i) => ({ ref: `pack/${p.id}/${i.id}`, title: i.title })));
+  const open = packs.flatMap((p) => p.images.map((i) => ({ ref: `pack/${p.id}/${i.id}`, title: i.title })));
   const at = Math.max(0, open.findIndex((o) => o.ref === `pack/${packId}/${imgId}`));
   const order = [...open.slice(at + 1), ...open.slice(0, at + 1)], next = order.find((o) => !doneRefs.has(o.ref)) ?? order[0];
   return { ...next, n: Number(pref("lastN")) || 48 };
@@ -1953,7 +1972,7 @@ function initRail() {
     <path d="M12 18h34l-3 31a6 6 0 0 1-6 5H21a6 6 0 0 1-6-5z" class="outline"/><path d="M46 24h3a6 6 0 0 1 0 12h-4.2" class="outline"/></svg><span class="prog-n"></span>`);
   cup.title = "Pieces in the frame"; cup.setAttribute("role", "img");
   if (PHONE) {
-    dock("a-bar", "bottom", btn("quickTidy"), btn("quickEdges"), cup, btn("previewBtn"), btn("moreBtn")).dataset.band = "top";   // the cup rises out of the bar on purpose
+    dock("a-bar", "bar", btn("quickTidy"), btn("quickEdges"), cup, btn("previewBtn"), btn("moreBtn")).dataset.band = "top";   // the cup rises out of the bar on purpose
     const m = mk("div", "menu more"); m.id = "moreSheet"; m.hidden = true;
     // one block per group: a phone on its side lays them out as columns, so nothing falls off the bottom
     const sec = (title, ids) => { const g = mk("div", "sec"); g.append(mk("h4", "", title)); for (const id of ids) { const b = btn(id); b.classList.add("item"); g.append(b); } m.append(g); };
@@ -2006,7 +2025,7 @@ ui.placePreview = function () {
   try { p = JSON.parse(pref("previewBox") ?? "null"); } catch {}
   // never taller than the space above the phone tab bar
   const im = $("previewImg"), ar = im.naturalWidth ? im.naturalHeight / im.naturalWidth : 0.75;
-  const floor = document.querySelector(".a-bar")?.getBoundingClientRect().top ?? innerHeight, maxW = Math.max(160, (floor - top - 14 - 44) / ar);
+  const floor = (!SIDE_CARD.matches && document.querySelector(".a-bar")?.getBoundingClientRect().top) || innerHeight, maxW = Math.max(160, (floor - top - 14 - 44) / ar);
   const w = Math.min(maxW, p ? Math.max(160, Math.min(innerWidth - 16, p.w)) : Math.min(380, innerWidth - 24));
   box.style.width = `${w}px`;
   const railR = document.querySelector(".a-rail")?.getBoundingClientRect().right ?? 0;
@@ -2109,7 +2128,9 @@ if (!item) { resume = null; item = await lib.find(DEFAULT_REF); }   // e.g. a ph
 // a plain visit opens on the home screen (links with options, tests and the itch embed with ?mute go straight to the table)
 const showHome = !location.search || params.has("home");
 if (showHome) ui.openPicker(true, resume);
-const picture = await lib.picture(item, resume?.L ?? LONG, resume?.crop);
+let picture;
+try { picture = resume ? await lib.picture(item, resume.L, resume.crop) : fitLong(await lib.picture(item, LONG), clampN(params.get("n") ?? 48)); }
+catch { resume = null; item = await lib.find(DEFAULT_REF); picture = fitLong(await lib.picture(item, LONG), 48); }   // a saved photo that no longer opens
 if (location.search) history.replaceState(null, "", location.pathname + (params.has("mute") ? "?mute" : ""));   // URL options apply once (a reload resumes); ?mute stays
 ui.galleryChanged(await lib.gallery());
 game = new Phaser.Game({
@@ -2118,7 +2139,9 @@ game = new Phaser.Game({
   transparent: true,
   banner: false,
   scale: { mode: Phaser.Scale.NONE, width: innerWidth * DPR, height: innerHeight * DPR, zoom: 1 / DPR },
-  render: { mipmapFilter: "LINEAR_MIPMAP_LINEAR" },
+  // Phaser turns pixel-art mode on by itself for any scale zoom other than 1 (ours is 1 / DPR): that meant NEAREST filtering,
+  // blocky pieces when zoomed in, no mipmaps (grainy when zoomed out) and whole-pixel snapping. Smooth filtering, on purpose:
+  render: { pixelArt: false, antialias: true, roundPixels: false, mipmapFilter: "LINEAR_MIPMAP_LINEAR" },
 });
 game.scene.add("desk", Desk, true, { save: resume, item, picture, backdrop: showHome && !resume });
 addEventListener("resize", () => game.scale.resize(innerWidth * DPR, innerHeight * DPR));
