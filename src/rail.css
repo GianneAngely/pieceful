@@ -118,3 +118,5 @@
 .toast { position: fixed; left: 50%; top: 14px; transform: translateX(-50%); z-index: 8; pointer-events: none; background: var(--ink2); color: var(--cream); padding: 9px 16px; border-radius: 999px; font-weight: 600; font-size: 14.5px;
   box-shadow: 0 8px 22px rgba(50,25,8,.3); max-width: calc(var(--vw) - 30px); text-align: center; }
 .rail-phone .toast { top: auto; bottom: 120px; }
+/* milestone words: smaller and softer, placed by ui.quietNote clear of the pieces */
+.toast.quiet { transform: none; padding: 6px 13px; font-size: 13px; background: rgba(74,42,30,.82); box-shadow: 0 4px 12px rgba(50,25,8,.18); }

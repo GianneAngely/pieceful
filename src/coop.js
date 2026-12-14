@@ -242,7 +242,7 @@ export const coop = {
   },
   colorCss(hex) { const v = parseInt(hex.slice(1), 16); return `rgb(${v >> 16}, ${(v >> 8) & 255}, ${v & 255})`; },
   toast(msg) {
-    const t = $("toast"); t.textContent = msg; t.hidden = false;
+    const t = $("toast"); t.textContent = msg; t.hidden = false; t.classList.remove("quiet"); t.style.left = t.style.top = t.style.bottom = "";
     clearTimeout(this.toastT); this.toastT = setTimeout(() => (t.hidden = true), 3200);
   },
 };

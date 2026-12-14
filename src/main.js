@@ -1029,8 +1029,8 @@ class Desk extends Phaser.Scene {
     if (mine) audio.play(added.includes("edges") ? "edges" : "milestone");
     ui.cheer();
     // a few words too (the bell is easy to miss with the sound off): the border, and halfway
-    if (added.includes("edges")) ui.note(tr("The border is done!"));
-    else if (added.includes(50)) ui.note(tr("Halfway there!"));
+    if (added.includes("edges")) ui.quietNote(this, tr("The border is done!"));
+    else if (added.includes(50)) ui.quietNote(this, tr("Halfway there!"));
   }
   elapsed() { return this.clock.base + (this.clock.since ? performance.now() - this.clock.since : 0); }
   pause(hidden) {
@@ -1650,8 +1650,8 @@ const ui = {
   async fillHome(resume) {
     const cur = desk(), d = await dailyPuzzle(), first = !progress.get().puzzles;
     // something to continue: the save we booted with, or the unfinished puzzle on the table (once it has been touched, a Tidy or sort counts)
-    const live = cur && !cur.finished && (cur.started || cur.saved || cur.rec?.ev.length) ? { image: cur.item.ref, count: cur.puz.pieces.length, title: cur.item.title, pct: cur.puz.pieces.filter((p) => cur.locked(p.i)).length / cur.puz.pieces.length } : null;
-    const r = live ?? (resume ? { image: resume.image, count: resume.count, title: (await lib.find(resume.image))?.title ?? t("Your puzzle"), pct: 0 } : null);
+    const live = cur && !cur.finished && (cur.started || cur.saved || cur.rec?.ev.length) ? { image: cur.item.ref, count: cur.puz.pieces.length, title: this.title(cur), pct: cur.puz.pieces.filter((p) => cur.locked(p.i)).length / cur.puz.pieces.length } : null;
+    const r = live ?? (resume ? { image: resume.image, count: resume.count, title: resume.mystery ? "Mystery puzzle" : (await lib.find(resume.image))?.title ?? t("Your puzzle"), pct: 0 } : null);
     this.homeResume = !!r;
     const todayDone = progress.has(d.day), onTable = cur?.daily === d.day && !cur.finished;
     if (r && !(onTable)) {
@@ -1864,8 +1864,10 @@ const ui = {
     $("progress").textContent = `${placed} / ${n} (${Math.round((100 * placed) / n)}%)`;
     document.documentElement.style.setProperty("--p", String(placed / n));
     for (const e of document.querySelectorAll(".prog-n")) e.textContent = `${placed} / ${n}`;
-    for (const e of document.querySelectorAll(".prog-name")) e.textContent = s.item.title;
+    for (const e of document.querySelectorAll(".prog-name")) e.textContent = this.title(s);
   },
+  // a mystery puzzle keeps its name hidden until it is solved (the mode label stands in)
+  title(s) { return s.mystery && !s.finished ? "Mystery puzzle" : s.item.title; },
   newPuzzle(s) {
     $("done").hidden = true; $("loading").hidden = true;
     if (s.item.ref.startsWith("pack/")) { pref("lastRef", s.item.ref); if (!s.daily) pref("lastN", String(s.count)); }
@@ -1885,11 +1887,12 @@ const ui = {
   },
   // the lines that join a picture title and a count (the language observer only swaps whole known phrases)
   names(s) {
-    $("puzzleName").textContent = `${t(s.item.title)} · ${s.puz.pieces.length} ${t("pieces")}`;
+    $("puzzleName").textContent = `${t(this.title(s))} · ${s.puz.pieces.length} ${t("pieces")}`;
     if (s.finished) { $("doneText").textContent = `${t(s.item.title)} · ${s.puz.pieces.length} ${t("pieces")} · ${fmt(s.clock.base)}`; this.doneStats(s, s.clock.base); }   // (a language switch on the finish card)
   },
   tick(s) { if (!$("timer").hidden) $("timer").textContent = fmt(s.elapsed()); },
   finished(s, ms) {
+    this.names(s); this.progress(s);   // a mystery puzzle reveals its name
     $("doneText").textContent = `${t(s.item.title)} · ${s.puz.pieces.length} ${t("pieces")} · ${fmt(ms)}`;
     this.doneStats(s, ms);
     $("doneGame").replaceChildren(...(s.item.game ? [gameLink(s.item.game)] : []));
@@ -2002,6 +2005,24 @@ function initRail() {
   }
 }
 ui.note = (msg) => coop.toast(msg);
+// the small milestone words (border, halfway): a quiet pill for ~2 s, put where it covers no piece and no tool bar
+ui.quietNote = (s, msg) => {
+  const el = $("toast"); el.textContent = msg; el.classList.add("quiet"); el.style.visibility = "hidden"; el.hidden = false;
+  const z = parseFloat(getComputedStyle(el).zoom) || 1, { width: w, height: h } = el.getBoundingClientRect(), m = 10, cam = s.cameras.main;
+  const busy = s.sprites.filter((sp) => sp.visible).map((sp) => { const r = sp.getBounds(), a = s.toScreen(r.x, r.y), b = s.toScreen(r.right, r.bottom);
+    return { x0: a.x / DPR, y0: a.y / DPR, x1: b.x / DPR, y1: b.y / DPR }; });
+  for (const e of document.querySelectorAll(".a-rail, .a-bar, .hud, #coach, #preview")) { if (e.hidden || !e.offsetWidth) continue; const r = e.getBoundingClientRect(); busy.push({ x0: r.left - m, y0: r.top - m, x1: r.right + m, y1: r.bottom + m }); }
+  const hit = (x, y) => busy.reduce((n, r) => n + Math.max(0, Math.min(x + w, r.x1) - Math.max(x, r.x0)) * Math.max(0, Math.min(y + h, r.y1) - Math.max(y, r.y0)), 0);
+  // top centre first, then the rest of the top and bottom edges, then anywhere on a coarse grid
+  const W = cam.width / DPR, H = cam.height / DPR, xs = [], ys = [m, H - h - m];
+  for (let k = 0; k <= 8; k++) xs.push((W - w) / 2 + ((k % 2 ? 1 : -1) * Math.ceil(k / 2) * (W - w)) / 8);
+  for (let y = m + h * 1.5; y < H - h * 2; y += h * 1.5) ys.push(y);
+  let best = null;
+  scan: for (const y of ys) for (const x of xs) { if (x < m || x + w > W - m) continue; const c = hit(x, y); if (!best || c < best.c) best = { x, y, c }; if (!c) break scan; }
+  el.style.left = `${best.x / z}px`; el.style.top = `${best.y / z}px`;   // (the text-size setting zooms the toast)
+  el.style.bottom = "auto"; el.style.visibility = "";
+  clearTimeout(coop.toastT); coop.toastT = setTimeout(() => { el.hidden = true; el.classList.remove("quiet"); el.style.left = el.style.top = el.style.bottom = ""; }, 2000);
+};
 ui.replayDone = () => { if ($("warn").hidden && $("picker").hidden) $("done").hidden = false; };
 
 // Preview window: drag it by its title bar, resize from the corner; the × closes it. Position + size are remembered.
