@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { cut, gridFor } from "../src/cut.js";
+import { restOffset } from "../src/rest.js";
 import { createBoard, done, find, group, load, moveGroup, save, snap } from "../src/board.js";
 
 test("gridFor stays close to the asked count with near-square cells", () => {
@@ -102,4 +103,38 @@ test("snap never moves a fixed (framed) piece: the loose group moves to it", () 
   b.x[4] = 103; b.y[4] = 84;                      // piece 4 is right of 3 and under 1
   assert.ok(snap(b, 0, 10, fixed));
   assert.deepEqual([b.x[0], b.y[0], b.x[3], b.y[3], b.x[4], b.y[4]], [0, 0, 0, 80, 100, 80]);
+});
+
+// ---- where a drop comes to rest (src/rest.js): box opening 1000 x 800, 50 px of wood round it, a lid above, pieces 100 x 100 with 30 px tabs ----
+const BOX = { W: 1000, H: 800, rim: 50, gap: 10, near: 24, walls: [{ x0: -50, y0: -50, x1: 1050, y1: 850 }, { x0: 350, y0: -400, x1: 650, y1: -80 }] };
+// a piece with a straight top and tabs left, right and below (like the one in Angel's recording), its cell's corner at x, y
+const topPiece = (x, y, o = {}) => { const [dx, dy] = restOffset({ x0: x - 30, y0: y, x1: x + 130, y1: y + 130 }, [x + 50, y + 50], [true, false, false, false], { ...BOX, ...o }); return [x + dx, y + dy]; };
+
+test("a straight side goes flush with the same side of the box, at the spot where it was dropped", () => {
+  for (const x of [60, 400, 820]) for (const y of [-95, -60, -20, 0, 15]) assert.deepEqual(topPiece(x, y), [x, 0], `dropped at ${x}, ${y}`);
+  assert.deepEqual(topPiece(400, 40), [400, 40], "well inside: stays where it was dropped");
+  const left = restOffset({ x0: -40, y0: 270, x1: 90, y1: 430 }, [10, 350], [false, false, false, true], BOX);
+  assert.deepEqual(left, [40, 0]);
+  const corner = restOffset({ x0: 930, y0: 720, x1: 1060, y1: 850 }, [1010, 800], [false, true, true, false], BOX);   // straight right and bottom: flush with both
+  assert.deepEqual(corner, [-60, -50]);
+});
+
+test("tabs stay off the wood; a straight side does not stick to another side of the box", () => {
+  assert.deepEqual(topPiece(-20, 300), [30, 300], "the left tab just clears the wood");
+  assert.deepEqual(topPiece(400, 690), [400, 670], "the tab below too");
+});
+
+test("let go over the rim: inside, never out on the table; past the rim: out on the table the short way", () => {
+  assert.deepEqual(topPiece(760, -69), [760, 0]);   // the recording: middle over the wood, the way up blocked by the lid
+  assert.deepEqual(topPiece(40, -99), [40, 0]);
+  assert.deepEqual(topPiece(1045, 300), [1090, 300]);   // middle past the right rim: off the wood, no further
+  assert.deepEqual(topPiece(100, -140), [100, -190]);   // above the box beside the lid: just above the wood, not up past the lid
+});
+
+test("no room between the box and the lid: the box is nearer than a long way round", () => assert.deepEqual(topPiece(450, -105), [450, 0]));
+
+test("a drop stays in sight, but the wood comes first", () => {
+  const view = { x0: 0, y0: 10, x1: 600, y1: 500 };
+  assert.deepEqual(topPiece(520, 200, { view }), [470, 200]);
+  assert.deepEqual(topPiece(300, -30, { view }), [300, 0]);   // flush even with the edge just out of sight
 });

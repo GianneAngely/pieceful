@@ -44,7 +44,7 @@ function wood(g, x, y, w, h, s, light, dark, seed = 1) {
 
 // the box: wooden rim around a recessed cream board exactly the size of the picture (W x H)
 export function drawBox(W, H, k, rim = boxSize(W, H).rim) {   // trays pass their shared rim, so their wooden edges line up
-  const s = Math.max(W, H) * k, R = rim * k, w = W * k, h = H * k, m = Math.ceil(R * 0.9);
+  const s = Math.max(W, H) * k, R = rim * k, w = W * k, h = H * k, m = Math.ceil(R * 1.7);   // m: room for the whole shadow (its blur and offset), or it ends in a straight line
   const c = document.createElement("canvas");
   c.width = Math.ceil(w + 2 * R + 2 * m); c.height = Math.ceil(h + 2 * R + 2 * m);
   const g = c.getContext("2d"), ox = m, oy = m, ow = w + 2 * R, oh = h + 2 * R, cr = R * 0.7;
@@ -78,7 +78,7 @@ export function drawBox(W, H, k, rim = boxSize(W, H).rim) {   // trays pass thei
 
 // the lid: same size as the box, wooden rim with the picture on top and a soft sheen
 export function drawLid(W, H, k, picture, title) {
-  const { rim } = boxSize(W, H), s = Math.max(W, H) * k, R = rim * k * 0.75, w = W * k, h = H * k, m = Math.ceil(R);
+  const { rim } = boxSize(W, H), s = Math.max(W, H) * k, R = rim * k * 0.75, w = W * k, h = H * k, m = Math.ceil(R * 1.9);   // m: room for the whole shadow, as for the box
   const c = document.createElement("canvas");
   c.width = Math.ceil(w + 2 * R + 2 * m); c.height = Math.ceil(h + 2 * R + 2 * m);
   const g = c.getContext("2d"), ox = m, oy = m, ow = w + 2 * R, oh = h + 2 * R, cr = R * 0.8;
@@ -98,5 +98,5 @@ export function drawLid(W, H, k, picture, title) {
   g.fillStyle = sheen; g.fillRect(ox + R, oy + R, w, h);
   g.restore();
   rounded(g, ox + R, oy + R, w, h, R * 0.2); g.lineWidth = Math.max(1.5, s * 0.003); g.strokeStyle = INK; g.stroke();
-  return { canvas: c, x: -R / k - m / k, y: -R / k - m / k, scale: 1 / k, title };
+  return { canvas: c, x: -R / k - m / k, y: -R / k - m / k, scale: 1 / k, title, spare: (m - R) / k };
 }

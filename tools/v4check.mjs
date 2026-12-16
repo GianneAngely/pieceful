@@ -21,6 +21,24 @@ try {
   await t.drag(await t.ev("pd.at(5)"), await t.ev("pd.home(5)"));
   check("a piece dropped on its spot locks: 1 / 12", (await t.ev("document.getElementById('progress').textContent")) === "1 / 12 (8%)" && (await t.ev("pd.scene.locked(5)")));
 
+  // shadows: the canvas is see-through, so what lies on it must never wipe the soft shadow of the box (the snap glow did, in a square).
+  // A bottom piece snaps in with its glow slowed down: along the strip under the box no pixel gets lighter than it was
+  const strip = () => t.ev(`(async () => { const s = pd.scene, { W, H, rim } = s.puz, a = s.toScreen(0, H + rim * 1.12), b = s.toScreen(W, H + rim * 1.5), w = Math.round(b.x - a.x), h = Math.max(2, Math.round(b.y - a.y));
+    const img = await new Promise((r) => pd.game.renderer.snapshotArea(Math.round(a.x), Math.round(a.y), w, h, r)), c = document.createElement("canvas"); c.width = w; c.height = h;
+    const g = c.getContext("2d"); g.drawImage(img, 0, 0); const d = g.getImageData(0, 0, w, h).data; return [...d].filter((_, i) => i % 4 === 3); })()`);
+  const under = await strip();
+  await t.ev("pd.scene.tweens.timeScale = 0.1, 1");
+  await t.drag(await t.ev("pd.at(9)"), await t.ev("pd.home(9)")); await sleep(1500);
+  const lit = await strip(), glows = await t.ev("pd.scene.children.list.filter((o) => o.texture?.key === 'spark' && o.type === 'Image').map((o) => o.scale * 64 / pd.scene.puz.ch)");
+  check("the snap glow leaves the box's shadow alone", Math.max(...glows) > 1 && under.length === lit.length && Math.max(...under) > 30 && lit.every((v, k) => v >= under[k] - 6), JSON.stringify([glows, Math.max(...under), Math.max(...under.map((v, k) => v - lit[k]))]));
+  await t.ev("pd.scene.tweens.timeScale = 1, 1"); await sleep(800);
+  // and no shadow is cut off: every piece's shadow fades out inside its own slot (or its tail shows up next to another piece), so do those of the box, the lid and the trays
+  const cut = await t.ev(`(() => { const s = pd.scene, p = s.puz, edge = (c, x, y, w, h) => { const g = c.getContext("2d"), m = (a) => { let v = 0; for (let k = 3; k < a.length; k += 4) v = Math.max(v, a[k]); return v; };
+      return Math.max(m(g.getImageData(x, y, w, 1).data), m(g.getImageData(x, y + h - 1, w, 1).data), m(g.getImageData(x, y, 1, h).data), m(g.getImageData(x + w - 1, y, 1, h).data)); };
+    const whole = (key) => { const c = s.textures.get(key).getSourceImage(); return edge(c, 0, 0, c.width, c.height); };
+    return { pieces: Math.max(...p.pieces.map((q) => edge(p.shadow, q.shade.x, q.shade.y, q.shade.w, q.shade.h))), box: whole("box"), lid: whole("lid") }; })()`);
+  check("no shadow ends in a straight line", cut.pieces <= 4 && cut.box <= 2 && cut.lid <= 2, JSON.stringify(cut));
+
   // crop: drag the bottom-right corner in, the puzzle uses that part
   await pickOpts("pack/cafe/rainy-window", 24);
   const r = await t.ev("(() => { const r = document.getElementById('cutCanvas').getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; })()");

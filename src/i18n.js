@@ -14,7 +14,7 @@ export const ID = {
   "New puzzle": "Puzzle baru", "New puzzle (N)": "Puzzle baru (N)", "New shape from the next puzzle.": "Bentuk baru mulai puzzle berikutnya.", "Next picture": "Gambar berikutnya",
   "Next track": "Lagu berikutnya", "No camera glides, sparkles or confetti.": "Tanpa kamera meluncur, kilau, atau konfeti.",
   "No holding down: easier on your wrist.": "Tanpa menahan: lebih ringan buat pergelangan.", "No preview: you find out what it is as you go.": "Tanpa pratinjau: gambarnya ketahuan sambil jalan.",
-  "Normal": "Normal", "North": "Utara", "Options": "Pilihan", "Or pick a picture": "Atau pilih gambar", "Organize": "Atur", "Organize pieces": "Atur keping",
+  "Normal": "Normal", "NW": "Barat laut", "NE": "Timur laut", "SW": "Barat daya", "SE": "Tenggara", "North": "Utara", "Options": "Pilihan", "Or pick a picture": "Atau pilih gambar", "Organize": "Atur", "Organize pieces": "Atur keping",
   "Organize pieces by zones": "Atur keping per zona", "Organize pieces outside frame": "Rapikan keping di luar bingkai", "Paper poppers when a puzzle is done.": "Letusan kertas waktu puzzle selesai.",
   "Pick where the loose pieces should go. The middle is the frame.": "Pilih ke mana keping lepas ditaruh. Tengah itu bingkainya.", "Picture": "Gambar",
   "Piece shadows": "Bayangan keping", "Piece shape": "Bentuk keping", "Pieces": "Keping", "Pieces join from a little further away.": "Keping nyambung dari jarak sedikit lebih jauh.",

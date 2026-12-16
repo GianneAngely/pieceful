@@ -53,9 +53,19 @@ export function cut(w, h, cols, rows, seed = 1, style = "classic") {
     const right = vEdge[(col + 1) * rows + row], left = vEdge[col * rows + row].slice().reverse();
     const outline = [top[0]];
     for (const e of [top, right, bottom, left]) outline.push(...e.slice(1));
-    pieces.push({ i: pieces.length, col, row, x: col * cw, y: row * ch, outline });
+    pieces.push({ i: pieces.length, col, row, x: col * cw, y: row * ch, outline, reach: reach(outline, col * cw, row * ch, cw, ch) });
   }
   return { cols, rows, cw, ch, pad: Math.ceil(s * 0.36) + 2, pieces };
+}
+
+// How far an outline reaches past its cell on each side [top, right, bottom, left], in px: its tabs and wobble (0 = a straight border side).
+function reach(o, x, y, cw, ch) {
+  let x0 = x, y0 = y, x1 = x + cw, y1 = y + ch;
+  for (let k = 1; k < o.length; k += 3) for (let q = 1; q <= 16; q++) {
+    const t = q / 16, u = 1 - t, at = (d) => u * u * u * o[k - 1][d] + 3 * u * u * t * o[k][d] + 3 * u * t * t * o[k + 1][d] + t * t * t * o[k + 2][d], px = at(0), py = at(1);
+    x0 = Math.min(x0, px); x1 = Math.max(x1, px); y0 = Math.min(y0, py); y1 = Math.max(y1, py);
+  }
+  return [y - y0, x1 - x - cw, y1 - y - ch, x - x0];
 }
 
 // Trace an outline into a 2D context (Canvas or Path2D), offset by (-ox, -oy).

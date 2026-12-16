@@ -7,6 +7,7 @@ import * as store from "./store.js";
 import * as lib from "./library.js";
 import { audio, renderPreview, TRACKS } from "./audio.js";
 import { boxSize, drawBox, drawLid, LID } from "./box.js";
+import { offWalls, restOffset } from "./rest.js";
 import { coop } from "./coop.js";
 import { setLang, t } from "./i18n.js";
 
@@ -32,11 +33,15 @@ function makePuzzle(count, seed, img, style) {
   const atlas = document.createElement("canvas");
   atlas.width = pack.Wp; atlas.height = pack.Hp;
   const g = atlas.getContext("2d");
-  // soft drop shadows at half resolution (a quarter of the memory); sprites draw them at 2x
+  // soft drop shadows at about half resolution (at most a quarter of the memory); sprites draw them at 1 / shadowK. Their slots are wider
+  // than the pieces' by the whole blur (3 sigma), or a tab's shadow is cut off flat and its tail lands in the next piece's slot: a stray smudge on the table
+  const soft = Math.max(2, s * 0.06), room = Math.ceil(soft * 3);
+  let shadowK = 0.5, sp, shw, shh;
+  for (; ; shadowK *= 0.96) { shw = Math.ceil((sw + 2 * room) * shadowK); shh = Math.ceil((sh + 2 * room) * shadowK); sp = atlasPack(shw, shh, n); if (sp && sp.Wp * sp.Hp <= (pack.Wp * pack.Hp) / 4) break; }
   const shadow = document.createElement("canvas");
-  shadow.width = Math.ceil(atlas.width / 2); shadow.height = Math.ceil(atlas.height / 2);
+  shadow.width = sp.Wp; shadow.height = sp.Hp;
   const sg = shadow.getContext("2d"), FAR = 20000;
-  sg.shadowColor = "rgba(45,25,10,1)"; sg.shadowBlur = Math.max(2, s * 0.06); sg.shadowOffsetX = FAR;
+  sg.shadowColor = "rgba(45,25,10,1)"; sg.shadowBlur = soft * 2 * shadowK; sg.shadowOffsetX = FAR;
   const d = Math.min(8, Math.max(1.5, s * 0.034));   // bevel depth: a thick cardboard emboss
   g.lineJoin = "round";
   for (const p of puz.pieces) {
@@ -52,12 +57,13 @@ function makePuzzle(count, seed, img, style) {
     g.lineWidth = Math.max(2, s * 0.02); g.strokeStyle = "rgba(80,50,25,0.4)"; g.stroke(path);
     g.restore();
     g.restore();
-    sg.setTransform(0.5, 0, 0, 0.5, ax / 2 - FAR, ay / 2);   // drawn far left; only its shadow lands in the slot
+    const shx = (p.i % sp.per) * shw, shy = Math.floor(p.i / sp.per) * shh;
+    sg.setTransform(shadowK, 0, 0, shadowK, shx + (shw - sw * shadowK) / 2 - FAR, shy + (shh - sh * shadowK) / 2);   // drawn far left; only its shadow lands in the slot
     sg.fill(path);
-    p.frame = { x: ax, y: ay, w: sw, h: sh };
+    p.frame = { x: ax, y: ay, w: sw, h: sh }; p.shade = { x: shx, y: shy, w: shw, h: shh };
     p.path = new Path2D(); trace(p.path, p.outline, p.x, p.y);   // cell-local, for hit tests
   }
-  return { ...puz, W, H, L, img, atlas, shadow, seed, count, ...boxSize(W, H) };
+  return { ...puz, W, H, L, img, atlas, shadow, shadowK, seed, count, ...boxSize(W, H) };
 }
 
 // pieces are packed into a power-of-two atlas so the GPU can mipmap it: small pieces stay smooth when zoomed out
@@ -256,7 +262,7 @@ class Desk extends Phaser.Scene {
     // its colour keys belong to another picture, a time-lapse cut short would block saving)
     this.run = (this.run ?? 0) + 1;
     clearTimeout(this.saveTimer);
-    Object.assign(this, { saveTimer: null, frameImg: null, _hues: null, replaying: false, turning: null, slide: null, wz: null, lastTap: null, remoteUp: null, glideTw: null, finishRect: null, gliding: new Set() });
+    Object.assign(this, { saveTimer: null, frameImg: null, _hues: null, replaying: false, turning: null, slide: null, wz: null, lastTap: null, remoteUp: null, glideTw: null, finishRect: null, gliding: new Set(), glideOf: new Map() });
     this.saved = data.save ?? null;
     this.item = data.item; this.picture = data.picture;
     this.count = this.saved?.count ?? data.count ?? Number(params.get("n") ?? 48);
@@ -295,10 +301,13 @@ class Desk extends Phaser.Scene {
     const tex = this.textures.addCanvas("atlas", puz.atlas), stex = this.textures.addCanvas("shadow", puz.shadow);
     for (const p of puz.pieces) {
       tex.add(p.i, 0, p.frame.x, p.frame.y, p.frame.w, p.frame.h);
-      stex.add(p.i, 0, Math.floor(p.frame.x / 2), Math.floor(p.frame.y / 2), Math.floor(p.frame.w / 2), Math.floor(p.frame.h / 2));
+      stex.add(p.i, 0, p.shade.x, p.shade.y, p.shade.w, p.shade.h);
     }
     this.textures.addCanvas("picture", puz.img);
     if (!this.textures.exists("spark")) this.textures.addCanvas("spark", sparkDot());
+    // Phaser's ADD multiplies what is already there by its alpha: fine on an opaque canvas, but ours is see-through, so the snap glow and the
+    // sparks wiped the soft shadows in their whole square. Plain adding looks the same on the pieces and leaves the shadows alone
+    const gl = this.renderer.gl; this.renderer.updateBlendMode(Phaser.BlendModes.ADD, [gl.ONE, gl.ONE]);
 
     // the wooden box the picture is built in, its lid (with the picture) tucked under it at the top left
     const kk = Math.min(1, 1500 / puz.L), bx = drawBox(puz.W, puz.H, kk), lid = drawLid(puz.W, puz.H, kk, this.mystery ? null : puz.img);
@@ -306,6 +315,7 @@ class Desk extends Phaser.Scene {
     // the lid lies on the table above the box, picture up and small, never under the box or the pieces (tap it to peek)
     const lidH = (puz.H + 1.5 * puz.rim) * LID;
     this.lidImg = this.add.image(puz.W / 2, -puz.rim - puz.peek / 2, "lid").setScale(lid.scale * LID).setAngle(-2.5).setDepth(-3e6);
+    this.lidSpare = lid.spare * LID;
     this.lidH = lidH;
     // a faint picture inside the box shows where it goes (Table menu: "Faint picture in the box")
     this.hint = this.add.image(0, 0, "picture").setOrigin(0).setDepth(-1.5e6).setAlpha(this.mystery || !ui.opts.hint ? 0 : HINT_A);
@@ -315,7 +325,7 @@ class Desk extends Phaser.Scene {
     this.pieceLayer = this.add.layer();
     this.shadows = []; this.sprites = []; this.sides = [];
     for (const p of puz.pieces) {
-      this.shadows.push(this.shadowLayer.add(this.add.image(0, 0, "shadow", p.i).setOrigin(0).setScale(2).setAlpha(this.shadowA ?? SHADOW_A)));
+      this.shadows.push(this.shadowLayer.add(this.add.image(0, 0, "shadow", p.i).setOrigin(0).setAlpha(this.shadowA ?? SHADOW_A)));
       // cardboard thickness: the piece's own silhouette in a warm card colour, a few px down-right, under its group
       this.sides.push(this.pieceLayer.add(this.add.image(0, 0, "atlas", p.i).setOrigin(0).setTintFill(SIDE_C)));
       this.sprites.push(this.pieceLayer.add(this.add.image(0, 0, "atlas", p.i).setOrigin(0)));
@@ -415,7 +425,7 @@ class Desk extends Phaser.Scene {
       tag.setScale(Math.max(1, (13 * DPR) / (tag.fs * z)));   // one size for every tray, at least 13 CSS px; it may stick out over the rim
     }
   }
-  trayAt(x, y) { return this.trays.findIndex((t) => x > t.ix0 && x < t.ix1 && y > t.iy0 && y < t.iy1); }
+  trayAt(x, y) { return this.trays.findIndex((t) => x > t.x0 && x < t.x1 && y > t.y0 && y < t.y1); }   // (its wood included: a piece let go over the wood goes in)
   tray(name) { return this.trays.findIndex((t) => t.name === name); }   // -1: hidden (or a puzzle too small for trays)
   trayOf(i) {
     const b = this.board;
@@ -507,9 +517,9 @@ class Desk extends Phaser.Scene {
   // Joined groups (`roots`) lying where trays come up slide to the nearest spot clear of the trays, the box, the lid and every other
   // group (`grouped`: all pieces in loose groups). Returns the pieces that moved.
   slideClear(roots, grouped) {
-    const b = this.board, { W, H, cw, ch, pad, rim } = this.puz, m = pad * 0.6, lb = this.lidImg.getBounds();
+    const b = this.board, { cw, ch, pad } = this.puz, m = pad * 0.6;
     const box = (i) => { const g = group(b, i), xs = g.map((k) => b.x[k]), ys = g.map((k) => b.y[k]); return { x0: Math.min(...xs) - m, y0: Math.min(...ys) - m, x1: Math.max(...xs) + cw + m, y1: Math.max(...ys) + ch + m }; };
-    const walls = [{ x0: -rim, y0: -rim, x1: W + rim, y1: H + rim }, { x0: lb.x, y0: lb.y, x1: lb.right, y1: lb.bottom }, ...this.trays,
+    const walls = [...this.walls(),
       ...[...new Set(grouped.map((i) => find(b, i)))].filter((g) => !roots.includes(g)).map(box)];
     for (const g of roots) {
       const r = box(g), xs = [0, ...walls.flatMap((o) => [o.x0 - m - r.x1, o.x1 + m - r.x0])], ys = [0, ...walls.flatMap((o) => [o.y0 - m - r.y1, o.y1 + m - r.y0])];
@@ -528,9 +538,9 @@ class Desk extends Phaser.Scene {
   // stay (`stay`: top-left corners). `blocks` ({ ids, at }): each lands side by side in a neat block (rows of the tray's order) as near
   // to `at` as there is room; `fresh` pieces fill the free spots nearest the box, ring by ring, so the table stays compact.
   spots(blocks, fresh, stay) {
-    const { cw, ch, pad, rim, W, H } = this.puz, b = this.board, c = this.core(), lb = this.lidImg.getBounds(), m = pad * 0.5;
+    const { cw, ch, pad } = this.puz, b = this.board, c = this.core(), m = pad * 0.5;
     const L = lattice({ ...this.puz, W: c.x1 - c.x0, H: c.y1 - c.y0, rim: 0, peek: 0 });
-    const walls = [{ x0: -rim, y0: -rim, x1: W + rim, y1: H + rim }, { x0: lb.x, y0: lb.y, x1: lb.right, y1: lb.bottom }, ...this.trays];
+    const walls = this.walls();
     const pos = (j, i) => { const [x, y] = L.at(j, i); return [x + c.x0, y + c.y0]; };
     const memo = new Map(), out = new Map();
     const free = (j, i) => {
@@ -697,7 +707,7 @@ class Desk extends Phaser.Scene {
       const hx = (this.puz.cw / 2 + pad) * k, hy = (this.puz.ch / 2 + pad) * k, ang = this.rotAngle(m);   // turned around the cell centre
       this.sprites[m].setOrigin(0.5).setPosition(x + hx, y + hy).setScale(k).setAngle(ang);
       this.sides[m].setOrigin(0.5).setPosition(x + hx + th * 0.55, y + hy + th).setScale(k).setAngle(ang);
-      this.shadows[m].setOrigin(0.5).setPosition(x + hx + off * 0.5, y + hy + off).setScale(2 * k * (1 + 0.06 * h)).setAngle(ang).setAlpha(this.finished ? 0.12 : (this.shadowA ?? SHADOW_A) - 0.12 * h);
+      this.shadows[m].setOrigin(0.5).setPosition(x + hx + off * 0.5, y + hy + off).setScale((k / this.puz.shadowK) * (1 + 0.06 * h)).setAngle(ang).setAlpha(this.finished ? 0.12 : (this.shadowA ?? SHADOW_A) - 0.12 * h);
     }
   }
   rotAngle(i) { return this.turning?.i === i ? this.turning.a : this.rot[i] * 90; }
@@ -708,6 +718,12 @@ class Desk extends Phaser.Scene {
     this.rot[i] = (this.rot[i] + 1) % 4;
     this.rec?.ev.push(["r", i, this.rot[i]]);
     coop.send("turn", { i, r: this.rot[i] });
+    const b = this.board, px = b.x.slice(), py = b.y.slice(), [dx, dy] = this.rest(i, 0);   // a tab that now points at the wood moves the piece off it
+    if (dx || dy) {
+      moveGroup(b, i, dx, dy); this.slideIn(i, px, py, 160);
+      this.rec?.ev.push(["d", i, R1(b.x[i]), R1(b.y[i]), 0]);
+      coop.send("drop", { i, x: b.x[i], y: b.y[i], tol: 0 });
+    }
     audio.play("pick");
     if (REDUCED) { this.sync(i); this.saveSoon(); return; }
     this.turning = { i, a: from };
@@ -716,13 +732,13 @@ class Desk extends Phaser.Scene {
     this.saveSoon();
   }
   // a snap does not jump: the pieces that moved slide the last few px into place (like tanggle)
-  slideIn(i, px, py) {
+  slideIn(i, px, py, ms = 110) {
     this.endSlide();
     const off = new Map();
     for (const k of group(this.board, i)) { const dx = px[k] - this.board.x[k], dy = py[k] - this.board.y[k]; if (dx || dy) off.set(k, [dx, dy]); }
     if (!off.size || REDUCED) return;
     const S = this.slide = { i, off, t: 0 };
-    this.tweens.add({ targets: S, t: 1, duration: 110, ease: "Cubic.easeOut", onUpdate: () => this.sync(S.i), onComplete: () => { if (this.slide === S) { this.slide = null; this.sync(S.i); } } });
+    this.tweens.add({ targets: S, t: 1, duration: ms, ease: "Cubic.easeOut", onUpdate: () => this.sync(S.i), onComplete: () => { if (this.slide === S) { this.slide = null; this.sync(S.i); } } });
   }
   endSlide() { const S = this.slide; if (!S) return; this.tweens.killTweensOf(S); this.slide = null; this.sync(S.i); }
   endLift() {
@@ -766,52 +782,35 @@ class Desk extends Phaser.Scene {
   }
   raise(i) {
     const base = ++this.top;   // the whole group's card sides lie under all of its pieces (no dark lines at the joins)
-    for (const k of group(this.board, i)) { this.sides[k].setDepth(base); this.sprites[k].setDepth(++this.top); this.shadows[k].setDepth(this.top); }
+    for (const k of group(this.board, i)) { this.sides[k].setDepth(base); this.sprites[k].setDepth(++this.top); this.shadows[k].setDepth(this.top); this.glideOf.delete(k); }   // (picked up: a glide it was in lets go of it)
   }
 
-  // A loose group never rests on the box's wooden rim or on the lid: inside the board it is nudged in off the rim,
-  // outside it slides out onto the table (the nearest way)
-  keepOff(i, mine = false) {
-    const b = this.board, { W, H, cw, ch, pad, rim } = this.puz, ids = group(b, i);
-    if (this.lockedGroup(i)) return;
-    const t = pad * 0.6, gap = pad * 0.5;
-    const box = () => { let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const k of ids) { x0 = Math.min(x0, b.x[k]); y0 = Math.min(y0, b.y[k]); x1 = Math.max(x1, b.x[k] + cw); y1 = Math.max(y1, b.y[k] + ch); } return { x0: x0 - t, y0: y0 - t, x1: x1 + t, y1: y1 + t }; };
-    const hits = (r, o) => r.x0 < o.x1 && r.x1 > o.x0 && r.y0 < o.y1 && r.y1 > o.y0;
-    const outer = { x0: -rim, y0: -rim, x1: W + rim, y1: H + rim }, lb = this.lidImg.getBounds(), lid = { x0: lb.x, y0: lb.y, x1: lb.right, y1: lb.bottom };
-    const inTray = ids.length === 1 && this.trayAt(b.x[i] + cw / 2, b.y[i] + ch / 2) >= 0;   // a single piece may rest in a tray; a group never
-    for (let pass = 0; pass < 3; pass++) for (const tr of this.trays) {   // on a tray (or across its rim): slide out to the nearest side
-      const rr = box(), o = { x0: tr.x0, y0: tr.y0, x1: tr.x1, y1: tr.y1 };
-      if (inTray || !hits(rr, o)) continue;
-      const opts = [[o.x0 - gap - rr.x1, 0], [o.x1 + gap - rr.x0, 0], [0, o.y0 - gap - rr.y1], [0, o.y1 + gap - rr.y0]];
-      const [ex, ey] = opts.sort((p, q) => Math.hypot(...p) - Math.hypot(...q))[0];
-      moveGroup(b, i, ex, ey); this.sync(i);
+  // What piece i's group looks like where it lies: the box round its true outline (sides with a tab or a hole plus a hair of room for the
+  // card edge; a straight border side exactly), the middle of its cells, and which sides are straight: [top, right, bottom, left], as turned now
+  lying(i) {
+    const { cw, ch, pad, pieces, cols, rows } = this.puz, b = this.board, flat = [false, false, false, false];
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, mx0 = 1e9, my0 = 1e9, mx1 = -1e9, my1 = -1e9;
+    for (const k of group(b, i)) {
+      const { row, col, reach } = pieces[k], border = [row === 0, col === cols - 1, row === rows - 1, col === 0], cx = b.x[k] + cw / 2, cy = b.y[k] + ch / 2;
+      const [t, r, d, l] = [0, 1, 2, 3].map((side) => { const o = (side - this.rot[k] + 4) % 4; flat[side] ||= border[o]; return (o % 2 ? cw : ch) / 2 + (border[o] ? 0 : reach[o] + pad * 0.1); });   // (o: the side of the uncut picture that points this way)
+      x0 = Math.min(x0, cx - l); x1 = Math.max(x1, cx + r); y0 = Math.min(y0, cy - t); y1 = Math.max(y1, cy + d);
+      mx0 = Math.min(mx0, cx); mx1 = Math.max(mx1, cx); my0 = Math.min(my0, cy); my1 = Math.max(my1, cy);
     }
-    let r = box(), dx = 0, dy = 0;
-    if (hits(r, outer)) {
-      const cx = (r.x0 + r.x1) / 2, cy = (r.y0 + r.y1) / 2, fits = r.x1 - r.x0 <= W && r.y1 - r.y0 <= H;
-      if (fits && cx > 0 && cx < W && cy > 0 && cy < H) { dx = Math.max(0, -r.x0) - Math.max(0, r.x1 - W); dy = Math.max(0, -r.y0) - Math.max(0, r.y1 - H); }
-      else {
-        const opts = [[outer.x0 - gap - r.x1, 0], [outer.x1 + gap - r.x0, 0], [0, Math.min(outer.y0, lid.y0) - gap - r.y1], [0, outer.y1 + gap - r.y0]];
-        [dx, dy] = opts.sort((p, q) => Math.hypot(...p) - Math.hypot(...q))[0];
-      }
-    }
-    r = { x0: r.x0 + dx, y0: r.y0 + dy, x1: r.x1 + dx, y1: r.y1 + dy };
-    if (hits(r, lid)) {   // off the lid: up, left or right
-      const opts = [[0, lid.y0 - gap - r.y1], [lid.x0 - gap - r.x1, 0], [lid.x1 + gap - r.x0, 0]];
-      const [ex, ey] = opts.sort((p, q) => Math.hypot(...p) - Math.hypot(...q))[0];
-      dx += ex; dy += ey;
-    }
-    // never lost off screen: a piece put down by this player stays fully inside the part of the table in view
-    if (mine) {
-      const n = this.insets(), a = this.toWorld(n.left, n.top), c = this.toWorld(this.cameras.main.width - n.right, this.cameras.main.height - n.bottom);
-      const q = box(), x0 = q.x0 + dx, x1 = q.x1 + dx, y0 = q.y0 + dy, y1 = q.y1 + dy;
-      if (x1 - x0 < c.x - a.x) dx += Math.max(0, a.x - x0) - Math.max(0, x1 - c.x);
-      if (y1 - y0 < c.y - a.y) dy += Math.max(0, a.y - y0) - Math.max(0, y1 - c.y);
-    }
-    if (!dx && !dy) { if (mine) this.unstack(i); return; }
-    const o = { t: 0, done: 0 };
-    const step = () => { const k = o.t - o.done; o.done = o.t; moveGroup(b, i, dx * k, dy * k); this.sync(i); };
-    if (REDUCED) { o.t = 1; step(); if (mine) this.unstack(i); } else this.tweens.add({ targets: o, t: 1, duration: 220, ease: "Cubic.easeOut", onUpdate: step, onComplete: () => { if (mine) this.unstack(i); this.saveSoon(); } });
+    return { box: { x0, y0, x1, y1 }, mid: [(mx0 + mx1) / 2, (my0 + my1) / 2], flat };
+  }
+  // the things on the table a loose group never rests on: the whole wooden box, its lid, the trays
+  walls() {
+    const { W, H, rim } = this.puz;
+    return [{ x0: -rim, y0: -rim, x1: W + rim, y1: H + rim }, this.lidBox(), ...this.trays];
+  }
+  lidBox() { const r = this.lidImg.getBounds(), s = this.lidSpare; return { x0: r.x + s, y0: r.y + s, x1: r.right - s, y1: r.bottom - s }; }   // (its picture is larger: room for the shadow)
+  // How far this player's drop still has to move to rest (see rest.js): dropped over the box it goes inside, a straight side within `near` of
+  // the same side of the box flush against it; dropped outside it stays on the table; never off the screen.
+  rest(i, near) {
+    const { W, H, pad, rim, cw, ch } = this.puz, b = this.board;
+    if (group(b, i).length === 1 && this.trayAt(b.x[i] + cw / 2, b.y[i] + ch / 2) >= 0) return [0, 0];   // a single piece may rest in a tray; a group never
+    const n = this.insets(), cam = this.cameras.main, a = this.toWorld(n.left, n.top), c = this.toWorld(cam.width - n.right, cam.height - n.bottom), { box, mid, flat } = this.lying(i);
+    return restOffset(box, mid, flat, { W, H, rim, walls: this.walls(), gap: pad * 0.3, near, view: { x0: a.x, y0: a.y, x1: c.x, y1: c.y } });
   }
   // a group put down on loose pieces: any loose piece more than half hidden under it slides gently out from under it
   unstack(i) {
@@ -819,14 +818,19 @@ class Desk extends Phaser.Scene {
     if (this.lockedGroup(i)) return;
     let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
     for (const k of mine) { x0 = Math.min(x0, b.x[k]); y0 = Math.min(y0, b.y[k]); x1 = Math.max(x1, b.x[k] + cw); y1 = Math.max(y1, b.y[k] + ch); }
-    const ids = [], to = [];
+    const ids = [], to = [], walls = this.walls();
     for (const j of this.loose()) {
       if (mine.has(j)) continue;
       let cover = 0;
       for (const k of mine) cover += Math.max(0, Math.min(b.x[j], b.x[k]) + cw - Math.max(b.x[j], b.x[k])) * Math.max(0, Math.min(b.y[j], b.y[k]) + ch - Math.max(b.y[j], b.y[k]));
       if (cover < cw * ch * 0.5) continue;
       const g = pad * 0.6, opts = [[x0 - g - cw - b.x[j], 0], [x1 + g - b.x[j], 0], [0, y0 - g - ch - b.y[j]], [0, y1 + g - b.y[j]]];
-      const [ex, ey] = opts.sort((p, q) => Math.hypot(...p) - Math.hypot(...q))[0];
+      const r = this.lying(j).box, { W, H } = this.puz, clear = ([ex, ey]) => {   // inside the box or out on the table, not on the wood
+        const q = { x0: r.x0 + ex, y0: r.y0 + ey, x1: r.x1 + ex, y1: r.y1 + ey };
+        return (q.x0 >= -1 && q.y0 >= -1 && q.x1 <= W + 1 && q.y1 <= H + 1) || offWalls(q, walls);
+      };
+      opts.sort((p, q) => Math.hypot(...p) - Math.hypot(...q));
+      const [ex, ey] = opts.find(clear) ?? opts[0];
       ids.push(j); to.push([b.x[j] + ex, b.y[j] + ey]);
     }
     if (ids.length) this.glide(ids, to, true, false);
@@ -840,13 +844,14 @@ class Desk extends Phaser.Scene {
     if (!this.remoteUp?.has(find(b, i))) { (this.remoteUp ??= new Set()).add(find(b, i)); this.raise(i); }
     this.sync(i);
   }
-  remoteDrop(i, x, y, tol) {
+  remoteDrop(i, x, y, tol, rest) {
     const b = this.board;
     if (this.finished) return;
     if (this.drag && find(b, this.drag.i) === find(b, i)) this.drag = null;   // both held it: theirs wins
     this.remoteUp?.delete(find(b, i));
+    for (const k of group(b, i)) this.glideOf.delete(k);
     if (!this.lockedGroup(i)) moveGroup(b, i, x - b.x[i], y - b.y[i]);
-    this.settle(i, tol, false);
+    this.settle(i, tol, false, rest ?? [0, 0]);
   }
   remotePlace(list) {   // organize / pocket: [i, x, y, ...]
     const b = this.board, ids = [], to = [];
@@ -881,6 +886,7 @@ class Desk extends Phaser.Scene {
     this.pocket = [];
     list.forEach((i, n) => {
       b.x[i] = w.x - cw / 2 + (n - (list.length - 1) / 2) * (cw + pad * 1.2); b.y[i] = w.y - ch / 2;
+      const [dx, dy] = this.rest(i, 0); b.x[i] += dx; b.y[i] += dy;   // never on the wood either
       this.sync(i);
       this.rec?.ev.push(["s", [i, R1(b.x[i]), R1(b.y[i])]]);
     });
@@ -897,8 +903,10 @@ class Desk extends Phaser.Scene {
     const b = this.board, from = ids.map((i) => [i, b.x[i], b.y[i]]);
     for (const i of ids) this.raise(i);
     this.rec?.ev.push(["s", ids.flatMap((i, k) => [i, R1(slots[k][0]), R1(slots[k][1])])]);
-    // a piece picked up (or joined, or put in the box) while it glides stays where the player has it
-    const free = (i) => !(this.drag && find(b, this.drag.i) === find(b, i)) && group(b, i).length === 1 && !this.locked(i) && !this.pocket?.includes(i);
+    // a piece picked up (or joined, or put in the box) while it glides stays where the player has it, also after it is put down
+    const me = {};
+    for (const i of ids) this.glideOf.set(i, me);
+    const free = (i) => this.glideOf.get(i) === me && !(this.drag && find(b, this.drag.i) === find(b, i)) && group(b, i).length === 1 && !this.locked(i) && !this.pocket?.includes(i);
     const step = (t) => from.forEach(([i, x, y], k) => { if (!free(i)) return; b.x[i] = x + (slots[k][0] - x) * t; b.y[i] = y + (slots[k][1] - y) * t; this.sync(i); });
     if (REDUCED) { step(1); if (mine && refit) this.fit(false); this.labelTrays(); }
     else { const o = { t: 0 }, tw = this.tweens.add({ targets: o, t: 1, duration: 480, ease: "Cubic.easeInOut", onUpdate: () => step(o.t), onComplete: () => { this.gliding.delete(land); if (mine && refit) this.fit(true); this.labelTrays(); this.saveSoon(); } }), land = () => { tw.stop(); this.gliding.delete(land); step(1); }; this.gliding.add(land); }
@@ -1029,8 +1037,8 @@ class Desk extends Phaser.Scene {
     if (this.pinch) { if (!this.input.pointer1.isDown && !this.input.pointer2.isDown) this.pinch = null; return; }
     if (this.drag && p.id === this.drag.id && (!this.drag.sticky || this.drag.moved >= 6)) this.drop();   // toggle mode: a real drag still drops where it is let go
     if (this.pan && p.id === this.pan.id && Math.hypot(p.x - this.pan.x, p.y - this.pan.y) < 6 * DPR) {   // a tap on the lid: peek at the picture
-      const w = this.toWorld(p.x, p.y), L = this.lidImg, { W, H, rim } = this.puz;
-      const lb = L.getBounds(), onLid = lb.contains(w.x, w.y), onBox = w.x > -rim && w.y > -rim && w.x < W + rim && w.y < H + rim;
+      const w = this.toWorld(p.x, p.y), { W, H, rim } = this.puz;
+      const L = this.lidBox(), onLid = w.x > L.x0 && w.x < L.x1 && w.y > L.y0 && w.y < L.y1, onBox = w.x > -rim && w.y > -rim && w.x < W + rim && w.y < H + rim;
       if (onLid && !onBox && !this.mystery) ui.setPreview($("preview").hidden);
     }
     if (this.pan && p.id === this.pan.id) {
@@ -1053,24 +1061,32 @@ class Desk extends Phaser.Scene {
       if (dbl) { this.liftTo(1, 0, 120); this.turn(i); return; }
     }
     const easy = ui.opts.easySnap, tol = Math.min(s * (easy ? 0.42 : 0.3), ((easy ? 40 : 24) * DPR) / this.cameras.main.zoom), from = this.dropFrom;   // ~24 screen px (40 with Easy snap), never more than 30% (42%) of a piece
-    coop.send("drop", { i, x: b.x[i], y: b.y[i], tol });
     this.settle(i, tol, true);
     if (from >= 0 && this.trayOf(i) !== from) this.layoutTray(from);   // the tray it left closes the gap
   }
   // a piece (group) was put down at its current spot: snap to neighbours and into the box, with all the feedback.
-  // `mine` = this player's move (counts for the stats); remote co-op moves come through here too
-  settle(i, tol, mine) {
+  // `mine` = this player's move (counts for the stats); remote co-op moves come through here too, with the `rest` move their player's drop made
+  settle(i, tol, mine, rest) {
     const b = this.board, carried = group(b, i).length;   // the pieces that were put down (before they join anything)
-    this.rec?.ev.push(["d", i, R1(b.x[i]), R1(b.y[i]), R1(tol)]);
-    const fixed = (k) => this.locked(k), turned = (k) => this.rot[k] !== 0, px = b.x.slice(), py = b.y.slice();
-    let joined = snap(b, i, tol, fixed, turned);
-    // into the frame: any piece of the group close to its spot in the picture pulls the group in and locks it
-    let framed = false;
-    if (!this.lockedGroup(i) && !turned(i)) for (const k of group(b, i)) {
-      const dx = (k % b.cols) * b.cw - b.x[k], dy = ((k / b.cols) | 0) * b.ch - b.y[k];
-      if (Math.hypot(dx, dy) <= tol) { moveGroup(b, i, dx, dy); joined += snap(b, i, tol, fixed, turned); break; }
+    const drop = { i, x: b.x[i], y: b.y[i], tol }, px = b.x.slice(), py = b.y.slice();
+    const fixed = (k) => this.locked(k), turned = (k) => this.rot[k] !== 0;
+    const fit = () => {   // joins what it lies next to; returns how many pieces joined
+      this.rec?.ev.push(["d", i, R1(b.x[i]), R1(b.y[i]), R1(tol)]);
+      let joined = snap(b, i, tol, fixed, turned);
+      // into the frame: any piece of the group close to its spot in the picture pulls the group in and locks it
+      if (!this.lockedGroup(i) && !turned(i)) for (const k of group(b, i)) {
+        const dx = (k % b.cols) * b.cw - b.x[k], dy = ((k / b.cols) | 0) * b.ch - b.y[k];
+        if (Math.hypot(dx, dy) <= tol) { moveGroup(b, i, dx, dy); joined += snap(b, i, tol, fixed, turned); break; }
+      }
+      return joined;
+    };
+    let joined = fit();
+    if (!this.lockedGroup(i)) {   // still loose: off the wood, then it joins what it came to rest next to, like any drop there
+      rest ??= this.rest(i, tol);
+      if (rest[0] || rest[1]) { moveGroup(b, i, ...rest); joined += fit(); }
     }
-    framed = this.lockedGroup(i);   // only loose groups are dragged, so locked now = just went into the frame
+    if (mine) coop.send("drop", { ...drop, rest: rest ?? [0, 0] });   // both players' tables end up the same, whatever each has in view
+    const framed = this.lockedGroup(i);   // only loose groups are dragged, so locked now = just went into the frame
     if (mine) { const st = this.stats; st.moves++; st.streak = joined || framed ? st.streak + 1 : 0; st.best = Math.max(st.best, st.streak); }
     if (framed && mine) coop.placed(carried);
     const L = this.lift, cx = b.x[i] + this.puz.cw / 2, cy = b.y[i] + this.puz.ch / 2;
@@ -1086,7 +1102,7 @@ class Desk extends Phaser.Scene {
         const ps = Math.min(this.puz.cw, this.puz.ch), glow = this.add.image(cx, cy, "spark").setDepth(1e9 + 1).setBlendMode("ADD").setTint(0xffe6b0).setAlpha(0.9).setScale((ps * 0.5) / 64);
         this.tweens.add({ targets: glow, scale: (ps * 2.4) / 64, alpha: 0, duration: 520, ease: "Cubic.easeOut", onComplete: () => glow.destroy() });
       }
-      if (!this.lockedGroup(i)) this.keepOff(i, mine);   // a group never sticks out of a tray or rests on a rim
+      if (mine && !framed) this.unstack(i);
       if (!done(b)) audio.play(joined >= Math.max(6, this.puz.pieces.length * 0.1) ? "chime" : "click");
       ui.progress(this); this.updateGlow();
       if (framed) this.milestones(mine);
@@ -1094,7 +1110,7 @@ class Desk extends Phaser.Scene {
       if (mine) this.liftTo(1, 0, 150);
       const k = group(b, i).length === 1 ? this.trayAt(cx, cy) : -1;
       if (k >= 0) { if (mine) { this.endLift(); this.layoutTray(k, [i]); audio.play("tray"); } }   // into a tray: it lines up with the others
-      else this.keepOff(i, mine);
+      else { this.slideIn(i, px, py, 220); if (mine) this.unstack(i); }
     }
     this.sync(i);
     window.pdEvents?.push({ t: mine ? "drop" : "remote-drop", i, joined, framed });
@@ -1902,14 +1918,24 @@ const ui = {
     const iw = img.naturalWidth || img.width || 4, ih = img.naturalHeight || img.height || 3;
     if (this.cropRef !== this.choice || !this.crop) { this.cropRef = this.choice; this.crop = clampCrop({ x: 0, y: 0, w: 1, h: 1 }, iw, ih, "center"); }
     const cr = this.crop, pw = cr.w * iw, ph = cr.h * ih, { cols, rows } = gridFor(n, pw, ph);
+    // how sharp: picture px per piece at the size the puzzle is cut from
+    const px = (LONG * Math.min(pw / cols, ph / rows)) / Math.max(pw, ph);
+    const quality = px >= 110 ? "excellent" : px >= 70 ? "good" : px >= 45 ? "okay" : "low";
+    $("cutText").innerHTML = "";
+    $("cutText").append(`${t("Puzzle will be")} `, Object.assign(document.createElement("b"), { textContent: `${cols * rows} ${t("pieces")}` }), ` · ${cols} × ${rows} · ${t("quality")} ${t(quality)}`);
+    $("cutNote").textContent = t(TOUCH && n > PHONE_MAX ? "Very tiny pieces on a phone." : cols * rows >= 500 ? "A big one: take your time." : "Drag the box or its handles to crop the picture.");
     const Z = Number(getComputedStyle(document.documentElement).getPropertyValue("--z")) || 1;   // Large / Small text zooms the window
     let maxW = Math.max(200, $("pickStep2").clientWidth - 40), maxH = Math.max(150, Math.min((innerHeight / Z) * 0.48, 460));
     if (SIDE_OPTS.matches) {   // picture beside the options: as tall as the window allows between the head and Back / Start
       const used = $("picker").querySelector(".head").offsetHeight + $("pickStep2").querySelector(".foot").offsetHeight + $("pickTitle").offsetHeight + $("picker").querySelector(".steps").offsetHeight + (c.parentElement.offsetHeight - c.offsetHeight) + 64;
       maxW = Math.max(160, c.parentElement.clientWidth - 8); maxH = Math.max(110, Math.min(innerHeight / Z - used, 520));
     }
-    const scale = Math.min(maxW / iw, maxH / ih), cssW = Math.round(iw * scale), cssH = Math.round(ih * scale), k = Math.min(DPR * 1.25, 2.5);
-    c.style.width = `${cssW}px`; c.style.height = `${cssH}px`;
+    let cssW, cssH;
+    const size = () => { const scale = Math.min(maxW / iw, maxH / ih); cssW = Math.round(iw * scale); cssH = Math.round(ih * scale); c.style.width = `${cssW}px`; c.style.height = `${cssH}px`; };
+    size();
+    const opts = c.closest(".opts"), over = opts.scrollHeight - opts.clientHeight;
+    if (!SIDE_OPTS.matches && over > 0 && over <= 60) { maxH = cssH - over; size(); }   // a few px short: a slightly smaller picture, not a scroll that hides the bottom margin
+    const k = Math.min(DPR * 1.25, 2.5);
     c.width = Math.round(cssW * k); c.height = Math.round(cssH * k);
     this.cutView = { iw, ih, cssW, cssH };
     const g = c.getContext("2d"), w = c.width, h = c.height, x0 = cr.x * w, y0 = cr.y * h, cw = cr.w * w, ch = cr.h * h;
@@ -1930,12 +1956,6 @@ const ui = {
       g.fillStyle = "#fff8ee"; g.strokeStyle = "#5a3420"; g.lineWidth = 2.5 * k;
       g.fillRect(hx - hs, hy - hs, hs * 2, hs * 2); g.strokeRect(hx - hs, hy - hs, hs * 2, hs * 2);
     }
-    // how sharp: picture px per piece at the size the puzzle is cut from
-    const px = (LONG * Math.min(pw / cols, ph / rows)) / Math.max(pw, ph);
-    const quality = px >= 110 ? "excellent" : px >= 70 ? "good" : px >= 45 ? "okay" : "low";
-    $("cutText").innerHTML = "";
-    $("cutText").append(`${t("Puzzle will be")} `, Object.assign(document.createElement("b"), { textContent: `${cols * rows} ${t("pieces")}` }), ` · ${cols} × ${rows} · ${t("quality")} ${t(quality)}`);
-    $("cutNote").textContent = t(TOUCH && n > PHONE_MAX ? "Very tiny pieces on a phone." : cols * rows >= 500 ? "A big one: take your time." : "Drag the box or its handles to crop the picture.");
   },
   initCrop() {
     // listens on the wrapper: the corner handles stick out past the picture's edge

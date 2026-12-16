@@ -63,7 +63,7 @@ export const coop = {
       need: act("need", (_d, peer) => this.sendState(peer)),
       state: act("state", (d) => this.gotState(d)),
       drag: act("drag", (d) => this.api.desk()?.remoteMove(d.i, d.x, d.y)),
-      drop: act("drop", (d) => this.api.desk()?.remoteDrop(d.i, d.x, d.y, d.tol)),
+      drop: act("drop", (d) => this.api.desk()?.remoteDrop(d.i, d.x, d.y, d.tol, d.rest)),
       place: act("place", (d) => this.api.desk()?.remotePlace(d.list)),
       turn: act("turn", (d) => this.api.desk()?.remoteTurn(d.i, d.r)),
       cur: act("cur", (d, peer) => { const p = this.peers.get(peer); if (p) { p.x = d.x; p.y = d.y; p.seen = performance.now(); } }),
