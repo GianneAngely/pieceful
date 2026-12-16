@@ -1,5 +1,13 @@
 .DS_Store
+__pycache__/
+
+# builds and store material
+dist/
 itch/
 *.zip
-dist/
+
+# raw Google Flow files and music sources (large)
 art/
+
+# screenshots and logs written by the headless checks in tools/
+report/

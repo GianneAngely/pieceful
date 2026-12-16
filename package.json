@@ -7,6 +7,6 @@
     "bench": "node tools/bench.mjs",
     "test": "node --test test/*.test.mjs",
     "zip": "sh tools/build-zip.sh",
-    "check": "node tools/m2check.mjs 1280x800 report/m2 && node tools/m3check.mjs 1280x800 report/m3 --photo=report/m3/test-photo.jpg"
+    "check": "node tools/m2check.mjs 1280x800 report/m2 && node tools/m3check.mjs 1280x800 report/m3 --photo=test/fixtures/photo.jpg"
   }
 }
