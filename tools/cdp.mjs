@@ -7,11 +7,13 @@ import { serve, freePort } from "./serve.mjs";
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-export async function launch({ width, height, mobile = false, root }) {
+// app: path of a packaged desktop build (its executable), driven instead of Chrome; args: extra command-line switches
+export async function launch({ width, height, mobile = false, root, app, args = [] }) {
   const server = serve(0, root);
   const httpPort = await new Promise((r) => server.once("listening", () => r(server.address().port)));
   const port = await freePort();
-  const chrome = spawn("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", ["--headless=new", "--hide-scrollbars", "--mute-audio",   // never make sound on Angel's laptop
+  const chrome = app ? spawn(app, [`--remote-debugging-port=${port}`, ...args], { stdio: "ignore", env: { ...process.env, PIECEFUL_QUIET: "1" } })
+    : spawn("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", ["--headless=new", "--hide-scrollbars", "--mute-audio",   // never make sound on Angel's laptop
     "--disable-site-isolation-trials",   // keeps cross-origin iframes in this page's process so ev() can reach them
     `--remote-debugging-port=${port}`, `--user-data-dir=${mkdtempSync(join(tmpdir(), "pz-"))}`, "about:blank"], { stdio: "ignore" });
   let page;
@@ -34,13 +36,13 @@ export async function launch({ width, height, mobile = false, root }) {
   const send = (method, params = {}) => new Promise((r) => { const id = ++seq; pending.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
   const ev = async (expression) => (await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true, ...(ctxId ? { contextId: ctxId } : {}) })).result.result?.value;
   await send("Runtime.enable"); await send("Page.enable"); await send("Network.enable"); await send("DOM.enable");
-  await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: mobile ? 3 : 2, mobile });
+  if (!app) await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: mobile ? 3 : 2, mobile });
   if (mobile) await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
 
   const touch = (type, pts) => send("Input.dispatchTouchEvent", { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id: id + 1 })) });
   const mouse = (type, x, y, buttons = 1) => send("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons, clickCount: 1 });
   const t = {
-    httpPort, send, ev, errors, requests,
+    httpPort, send, ev, errors, requests, process: chrome,
     // run ev() inside the frame whose origin contains `origin` (e.g. the cross-origin game iframe)
     async useFrame(origin) {
       for (let i = 0; i < 100 && !ctxId; i++) { ctxId = contexts.findLast((c) => c.origin.includes(origin) && c.auxData?.isDefault)?.id; if (!ctxId) await sleep(100); }

@@ -1,0 +1,22 @@
+<!doctype html><meta charset="utf-8"><style>body{margin:0}canvas{display:block}</style><canvas id="c" width="1024" height="1024"></canvas>
+<script type="module">
+// laid out by tools/appicon.mjs; the piece gets the same cardboard look as in the game (src/main.js makePuzzle)
+import { cut, trace } from "../src/cut.js";
+const img = new Image(); img.src = "../packs/cafe/barista.webp"; await img.decode();
+const g = document.getElementById("c").getContext("2d"); g.imageSmoothingQuality = "high";
+const tile = new Path2D(); tile.roundRect(100, 100, 824, 824, 186);
+g.fillStyle = "#cdb9e6"; g.fill(tile); g.save(); g.clip(tile);
+// the middle piece of a 3x3 cut, placed so the cat's face fills it; seed picked with a notch between the ears and tabs on the other sides
+const S = 440, Y = 440, pz = cut(3 * S, 3 * S, 3, 3, Number(new URLSearchParams(location.search).get("seed") ?? 29), "round"), p = pz.pieces[4];
+const path = new Path2D(); trace(path, p.outline.map(([x, y]) => [x - 1.5 * S + 512, y - 1.5 * S + Y]));
+const k = S / 640, d = 13;   // picture px -> icon px; face centre in the picture: (1122, 520)
+g.save(); g.shadowColor = "rgba(60,30,20,.5)"; g.shadowBlur = 44; g.shadowOffsetY = 20; g.fillStyle = "#a47a55"; g.fill(path); g.restore();
+g.save(); g.translate(5, 12); g.fillStyle = "#a47a55"; g.fill(path); g.restore();
+g.save(); g.clip(path); g.fillStyle = "#fbf0dc"; g.fillRect(0, 0, 1024, 1024);
+g.drawImage(img, 512 - 1122 * k, Y - 505 * k, 2048 * k, 1536 * k); g.lineJoin = "round";
+for (const [m, w, a] of [[1, 3.4, .05], [1, 2.2, .2]]) for (const [s, c] of [[1, `rgba(255,255,255,${a + .05})`], [-1, `rgba(70,40,15,${a})`]]) {
+  g.save(); g.translate(s * d * m, s * d * m); g.lineWidth = d * w; g.strokeStyle = c; g.stroke(path); g.restore();
+}
+g.lineWidth = 10; g.strokeStyle = "rgba(80,50,25,.55)"; g.stroke(path); g.restore(); g.restore();
+window.READY = 1;
+</script>

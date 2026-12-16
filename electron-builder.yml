@@ -1,0 +1,33 @@
+# Desktop builds, unsigned: npm run app (all three), app:mac, app:win or app:linux. Output: release/
+appId: io.itch.gianneangely.pieceful
+productName: Pieceful
+electronVersion: 45.6.1
+directories:
+  output: release
+  buildResources: desktop/icons
+files:
+  - desktop/main.cjs
+  - desktop/preload.cjs
+  - desktop/icons/icon.png
+  - dist/**
+  - package.json
+  - "!node_modules/**"
+electronLanguages: [en, id]
+publish: null
+artifactName: Pieceful-${os}-${arch}.${ext}
+afterPack: desktop/afterPack.cjs
+mac:
+  category: public.app-category.puzzle-games
+  icon: desktop/icons/icon.icns
+  identity: null
+  target: [{ target: zip, arch: [universal] }]
+win:
+  icon: desktop/icons/icon.ico
+  signAndEditExecutable: false
+  target: [{ target: zip, arch: [x64] }]
+linux:
+  icon: desktop/icons/icon.png
+  executableName: pieceful
+  category: Game
+  # tar.gz and not AppImage: no FUSE needed, and the sandbox helper stays in a folder where it can be set up
+  target: [{ target: tar.gz, arch: [x64] }]

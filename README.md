@@ -2,7 +2,7 @@
 
 A **cozy jigsaw café for the browser**. Pick a soft pencil-style picture or a photo of your own, cut it into anything from 12 to 1000 thick cardboard pieces, and put it together on a quiet table with a wooden box, sorting trays and lo-fi music. No timer on screen unless you want one, no score to beat, nothing to install.
 
-**[Play Pieceful on itch.io](https://gianneangely.itch.io/pieceful-jigsaw)**
+**[Play Pieceful on itch.io](https://gianneangely.itch.io/pieceful)**
 
 ![Pieceful: a half-finished jigsaw of a cat barista in a wooden box, with loose pieces, a sleeping cat and a mug of cocoa on the table](docs/banner.jpg)
 
@@ -113,6 +113,22 @@ npm run zip
 
 `npm test` runs the unit tests for the cut, the snapping, saving and where dropped pieces come to rest. `npm run zip` writes `itch/pieceful-web.zip`, the upload for itch.io, and stops if it is over 10 MB.
 
+## Desktop apps
+
+```bash
+npm install
+npm run app
+```
+
+The same game wrapped in Electron for macOS (Intel and Apple silicon), Windows and Linux, playable without internet (only Together needs it). `npm run app` builds all three on a Mac into `release/`; `app:mac`, `app:win` and `app:linux` build one. Raise `version` in `package.json` before a new release.
+
+- The builds are not signed with a paid certificate, so macOS and Windows ask once before they open the app
+- Saves stay in the app's own data folder and survive updates. They are separate from saves in the browser, and they depend on the app name and the `app://pieceful` address, so leave those as they are
+- `node tools/appcheck.mjs` plays the packaged Mac app, muted and offline: the daily puzzle, quit and reopen, an update, your own photo, full screen. Add `--together` to try a shared table
+- `node tools/appicon.mjs` makes the icon from the Cat barista picture
+
+## Checks
+
 The scripts in `tools/` play the game in a muted headless Chrome (macOS path) and save screenshots to `report/`, which stays out of git. Some useful ones:
 
 - `node tools/solve.mjs`: solve a whole puzzle with real mouse or touch input
@@ -132,6 +148,7 @@ The scripts in `tools/` play the game in a muted headless Chrome (macOS path) an
 - **assets/, lib/**: table art, font, music, Phaser and Trystero
 - **test/, tools/**: unit tests, headless checks, art and music scripts
 - **proto/**: the first Phaser and Pixi speed test
+- **desktop/, electron-builder.yml**: the desktop window, the icons and the build settings
 - **docs/**: the images in this README and the music licences. Design notes and the progress log (mostly in Indonesian) are in `docs/dev/`
 
 ## Credits
@@ -146,4 +163,4 @@ The scripts in `tools/` play the game in a muted headless Chrome (macOS path) an
 
 Phaser 3 · JavaScript · Web Audio · WebRTC · Node
 
-Plain JavaScript modules, no build step and no dependencies to install.
+Plain JavaScript modules, no build step and no dependencies to install. Only the desktop apps need `npm install` (Electron and electron-builder).

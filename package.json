@@ -1,12 +1,25 @@
 {
   "name": "pieceful",
+  "productName": "Pieceful",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
+  "description": "A cozy jigsaw café.",
+  "author": "Gianne Angely",
+  "main": "desktop/main.cjs",
   "scripts": {
     "serve": "node tools/serve.mjs 8087",
     "bench": "node tools/bench.mjs",
     "test": "node --test test/*.test.mjs",
     "zip": "sh tools/build-zip.sh",
-    "check": "node tools/m2check.mjs 1280x800 report/m2 && node tools/m3check.mjs 1280x800 report/m3 --photo=test/fixtures/photo.jpg"
+    "check": "node tools/m2check.mjs 1280x800 report/m2 && node tools/m3check.mjs 1280x800 report/m3 --photo=test/fixtures/photo.jpg",
+    "app": "npm run zip && electron-builder --mac --win --linux",
+    "app:mac": "npm run zip && electron-builder --mac",
+    "app:win": "npm run zip && electron-builder --win",
+    "app:linux": "npm run zip && electron-builder --linux"
+  },
+  "devDependencies": {
+    "electron-builder": "26.18.0",
+    "resedit": "3.1.1"
   }
 }
