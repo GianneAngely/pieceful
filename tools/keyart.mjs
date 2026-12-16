@@ -9,11 +9,11 @@ const N={
  cover:{w:630,h:500,d:4,img:"cafe/barista",n:35,seed:11,boxw:372,bx:315,by:318,
    out:[[5,-2.2,.1],[12,-2.15,1.45],[6,7.95,-.3],[20,8,1.05],[27,7.95,2.45]],
    logo:{x:315,y:24,s:98,t:24}, props:[["cat",-40,342,160],["mug",516,384,100]]},
- banner:{w:960,h:300,d:4,img:"cafe/barista",n:35,seed:11,boxw:330,bx:716,by:150,
-   out:[[5,-1.75,-.1],[12,-1.95,1.4],[6,7.8,-.1],[20,7.85,1.5],[27,7.8,3.2]],
-   logo:{x:246,y:46,s:100,t:25}, props:[["mug",44,202,84],["cat",392,176,140]]},
- embed:{w:960,h:600,d:2,img:"cafe/barista",n:35,seed:11,boxw:460,bx:480,by:300,ring:1,out:[],props:[["cat",20,420,180],["mug",806,444,118]]},
- bg:{w:2560,h:1440,d:1,img:"cafe/barista",n:70,cols:10,rows:7,seed:11,boxw:770,bx:1280,by:720,nobox:1,out:[]},
+ banner:{w:960,h:300,d:4,img:"cafe/barista",n:35,seed:11,boxw:262,bx:706,by:150,
+   out:[[5,-1.95,-.1],[12,-2.1,2.3],[6,7.9,-.1],[20,8.1,1.9],[27,7.8,3.6]],
+   logo:{x:272,y:80,s:84,t:21}, props:[["mug",92,208,58],["cat",436,194,100]]},
+ embed:{w:960,h:600,d:2,img:"cafe/barista",n:35,seed:11,boxw:380,bx:480,by:300,ring:1,out:[],props:[["cat",96,424,122],["mug",772,440,78]]},
+ bg:{w:2560,h:1440,d:1,img:"cafe/barista",n:70,cols:10,rows:7,seed:11,boxw:540,bx:1280,by:720,nobox:1,out:[]},
 };
 const name=process.argv[2], c={...N[name]};
 if(c.ring)c.out=all(35).map(i=>[i,-100,0]).map((o,i)=>{const P=[[-4.1,-.9],[-2.4,-.5],[-3.9,.6],[-2.2,1.15],[7.85,-.5],[9.5,-.9],[8.0,1.05],[9.65,.65],[7.85,2.6],[9.6,2.2]],I=[8,5,12,19,13,6,20,27,26,33],k=I.indexOf(i);return k<0?o:[i,...P[k]]});
