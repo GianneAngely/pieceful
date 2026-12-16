@@ -2,6 +2,8 @@
 
 A **cozy jigsaw café for the browser**. Pick a soft pencil-style picture or a photo of your own, cut it into anything from 12 to 1000 thick cardboard pieces, and put it together on a quiet table with a wooden box, sorting trays and lo-fi music. No timer on screen unless you want one, no score to beat, nothing to install.
 
+**[Play Pieceful on itch.io](https://gianneangely.itch.io/pieceful-jigsaw)**
+
 ![Pieceful: a half-finished jigsaw of a cat barista in a wooden box, with loose pieces, a sleeping cat and a mug of cocoa on the table](docs/banner.jpg)
 
 <p align="center">
