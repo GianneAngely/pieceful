@@ -1,8 +1,8 @@
-# Pieceful
+# 🧩 Pieceful
 
-A **cozy jigsaw café for the browser**. Pick a soft pencil-style picture or a photo of your own, cut it into anything from 12 to 1000 thick cardboard pieces, and put it together on a quiet table with a wooden box, sorting trays and lo-fi music. No timer on screen unless you want one, no score to beat, nothing to install.
+A **cozy jigsaw café for your browser or your computer**. Pick a soft pencil-style picture or a photo of your own, cut it into anything from 12 to 1000 thick cardboard pieces, and put it together on a quiet table with a wooden box, sorting trays and lo-fi music. No timer on screen unless you want one, no score to beat, nothing to install unless you want the app.
 
-**[Play Pieceful on itch.io](https://gianneangely.itch.io/pieceful)**
+**[▶ Play Pieceful on itch.io](https://gianneangely.itch.io/pieceful)**: free, right in your browser. Windows, macOS and Linux apps are on the same page.
 
 ![Pieceful: a half-finished jigsaw of a cat barista in a wooden box, with loose pieces, a sleeping cat and a mug of cocoa on the table](docs/banner.jpg)
 
@@ -94,6 +94,19 @@ On a phone the tools move to a bar within reach of your thumb, at the bottom in 
 - **Right-click**: pocket a piece
 - **Double-click or double-tap**: turn a piece in hard mode
 
+## Download
+
+All builds are free on the [itch.io page](https://gianneangely.itch.io/pieceful). The apps are the same game and work without internet; only Together needs it.
+
+| Platform | Get it | First start |
+| --- | --- | --- |
+| Browser, desktop or phone | Play on the itch.io page | Nothing to install |
+| Windows 10 or newer (64-bit) | ZIP | Unzip and open Pieceful. If SmartScreen appears, click **More info**, then **Run anyway** |
+| macOS 13 or newer (Apple silicon and Intel) | ZIP | Unzip and open the app. If macOS cannot verify it, go to System Settings, Privacy & Security, and click **Open Anyway** |
+| Linux (64-bit) | tar.gz | Unpack and run `pieceful` inside the folder |
+
+The apps are not signed with a paid certificate, which is why the first start shows a warning.
+
 ## Run locally
 
 ```bash
@@ -113,7 +126,7 @@ npm run zip
 
 `npm test` runs the unit tests for the cut, the snapping, saving and where dropped pieces come to rest. `npm run zip` writes `itch/pieceful-web.zip`, the upload for itch.io, and stops if it is over 10 MB.
 
-## Desktop apps
+## Build the desktop apps
 
 ```bash
 npm install
