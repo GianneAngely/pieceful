@@ -1,0 +1,122 @@
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="../assets/fonts/fredoka.css">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#e6dcf0;font-family:Fredoka;color:#5a3420}
+#page{position:relative;width:920px;overflow:hidden}canvas{position:absolute;left:0;top:0;width:920px}
+.t{position:absolute;font-weight:600;line-height:1.04;letter-spacing:-.005em}.t small{display:block;font-weight:500;line-height:1.18;letter-spacing:0;margin-top:.5em}
+.c{text-align:center}.logo{color:#ff9db4;-webkit-text-stroke:.085em #7a4a2e;paint-order:stroke fill;font-weight:700;letter-spacing:.02em}
+</style><div id="page"><canvas id="c"></canvas></div>
+<script type="module">
+import {cut,trace} from "../src/cut.js";import {drawBox,drawLid,boxSize} from "../src/box.js";
+const Q=new URLSearchParams(location.search),W=920,K=2,U=230,P=document.getElementById("page"),C=document.getElementById("c"),LAV="#e6dcf0";
+const cache={},im=src=>cache[src]??=new Promise((r,j)=>{const i=new Image;i.onload=()=>r(i);i.onerror=()=>j(src);i.src=src});
+const A={};for(const n of["cat","mug","cake","plant","pencils","sticky","tray","frame","paper","washi-0","washi-1","washi-2","washi-3"])A[n]=await im(`../assets/art/${n}.webp`);
+A.wood=await im("../assets/art/desk-wood.jpg");
+const pic=n=>im(`../packs/${n}.webp`),BAR=await pic("cafe/barista");
+const fr=async(n,i)=>im(`../itch/page/raw/${n}/${String(i).padStart(4,"0")}.png`);
+let g,BAND=null;const size=h=>{if(BAND){g.beginPath();g.rect(0,BAND.y,W,BAND.h);g.clip();return}C.width=W*K;C.height=h*K;C.style.height=h+"px";P.style.height=h+"px";g=C.getContext("2d");g.scale(K,K);g.imageSmoothingQuality="high"};
+const text=(x,y,w,s,html,o={})=>{if(BAND)return;const d=document.createElement("div");d.className="t "+(o.cls??"");d.style.cssText=`${(o.cls??"").includes("logo")?"":"color:"+(o.col??"#5a3420")+";"}left:${x}px;top:${y}px;width:${w}px;font-size:${s}px;transform:rotate(${o.r??0}deg)`;d.innerHTML=html.replace("<small>",`<small style="font-size:${(o.sm??40)}px">`);P.append(d);return d};
+// the game's own cardboard look (src/main.js makePuzzle): emboss, cut line, soft shadow. `paint` fills the picture.
+function card(path,s,paint,sh=1){const d=Math.min(8,Math.max(1.5,s*.034)),soft=Math.max(2,s*.06);
+ if(sh){g.save();g.shadowColor="rgba(45,25,10,.45)";g.shadowBlur=soft*2*K;g.shadowOffsetX=soft*.35*K;g.shadowOffsetY=soft*.8*K;g.fillStyle="#a47a55";g.fill(path);g.restore();
+  g.save();g.translate(d*.35,d*.75);g.fillStyle="#a47a55";g.fill(path);g.restore()}
+ g.save();g.clip(path);paint();g.lineJoin="round";
+ for(const[k,w,a]of s<U?[[1,4,.08],[1,2,.3]]:[[1,3.4,.05],[1,2.2,.2]]){g.save();g.translate(d*k,d*k);g.lineWidth=d*w;g.strokeStyle=`rgba(255,255,255,${a+.05})`;g.stroke(path);g.restore();g.save();g.translate(-d*k,-d*k);g.lineWidth=d*w;g.strokeStyle=`rgba(70,40,15,${a})`;g.stroke(path);g.restore()}
+ g.lineWidth=Math.max(2,s*.02);g.strokeStyle="rgba(80,50,25,.4)";g.stroke(path);g.restore()}
+const cover=(i,x,y,w,h,fx=.5,fy=.5)=>{const k=Math.max(w/i.width,h/i.height),iw=i.width*k,ih=i.height*k;g.drawImage(i,x-(iw-w)*fx,y-(ih-h)*fy,iw,ih)};
+const tint=(col,x,y,w,h)=>{g.fillStyle=col;g.fillRect(x,y,w,h);g.save();g.globalCompositeOperation="multiply";g.globalAlpha=.55;for(let yy=y;yy<y+h;yy+=700)g.drawImage(A.paper,60,60,550,780,x,yy,w,700);g.restore()};
+const prop=(n,x,y,w,r=0,flip=1)=>{const i=A[n],h=w*i.height/i.width;g.save();g.translate(x+w/2,y+h/2);g.rotate(r*Math.PI/180);g.scale(flip,1);g.shadowColor="rgba(80,45,25,.34)";g.shadowBlur=w*.05*K;g.shadowOffsetY=w*.03*K;g.drawImage(i,-w/2,-h/2,w,h);g.restore()};
+// loose pieces of the real puzzle: n cells, piece i, at (x,y) = cell centre, s = cell size, r = tilt
+const PZ={};const puz=(n,c,r,seed)=>PZ[n]??=cut(2048,1536,c,r,seed,"classic");
+function loose(pz,i,x,y,s,r=0,img=BAR,sh=1){const p=pz.pieces[i],k=s/pz.cw,o=p.outline.map(([a,b])=>[(a-p.x-pz.cw/2)*k,(b-p.y-pz.ch/2)*k]);const path=new Path2D;trace(path,o);
+ g.save();g.translate(x,y);g.rotate(r*Math.PI/180);card(path,s,()=>g.drawImage(img,(-p.x-pz.cw/2)*k,(-p.y-pz.ch/2)*k,2048*k,1536*k),sh);g.restore()}
+function box(x,y,w,pz,have,faint=.13){const k=w/2048,rim=boxSize(2048,1536).rim,b=drawBox(2048,1536,k*K,rim);g.drawImage(b.canvas,x+b.x*k,y+b.y*k,b.canvas.width*b.scale*k,b.canvas.height*b.scale*k);
+ g.save();g.globalAlpha=faint;g.drawImage(BAR,x,y,w,w*.75);g.restore();for(const i of have){const p=pz.pieces[i];loose(pz,i,x+(p.x+pz.cw/2)*k,y+(p.y+pz.ch/2)*k,pz.cw*k)}}
+function framed(i,x,y,w,r=0){const k=w/900,h=706*k;g.save();g.translate(x+w/2,y+h/2);g.rotate(r*Math.PI/180);g.translate(-w/2,-h/2);g.save();g.beginPath();g.rect(99*k,99*k,703*k,507*k);g.clip();cover(i,99*k,99*k,703*k,507*k);g.restore();g.shadowColor="rgba(60,30,15,.4)";g.shadowBlur=8*K;g.shadowOffsetY=6*K;g.drawImage(A.frame,0,0,w,h);g.restore()}
+function string(x,y,w,r=0){g.save();g.translate(x+w/2,y);g.strokeStyle="rgba(90,52,32,.75)";g.lineWidth=3;g.beginPath();g.moveTo(-w*.28,12);g.lineTo(0,-w*.13);g.lineTo(w*.28,12);g.stroke();g.fillStyle="#8a5a3a";g.strokeStyle="#5a3420";g.lineWidth=2;g.beginPath();g.arc(0,-w*.13,7,0,7);g.fill();g.stroke();g.restore()}
+const wall=(x,y,w,h)=>{g.fillStyle="#fbefe9";g.fillRect(x,y,w,h);g.fillStyle="#f7e3e7";for(let q=0;q<W;q+=92)g.fillRect(q,y,46,h)};
+const shelf=y=>{g.save();g.shadowColor="rgba(60,30,12,.35)";g.shadowBlur=24;g.shadowOffsetY=16;g.fillStyle="#b98352";g.fillRect(0,y,W,34);g.restore();g.save();g.beginPath();g.rect(0,y,W,34);g.clip();g.drawImage(A.wood,0,y-200,W,W);g.restore();g.strokeStyle="#7a4a2e";g.lineWidth=3;g.beginPath();g.moveTo(0,y);g.lineTo(W,y);g.moveTo(0,y+34);g.lineTo(W,y+34);g.stroke()};
+const paper=(x,y,w,h,r=0)=>{g.save();g.translate(x+w/2,y+h/2);g.rotate(r*Math.PI/180);g.shadowColor="rgba(80,45,25,.3)";g.shadowBlur=24;g.shadowOffsetY=10;g.drawImage(A.paper,-w/2,-h/2,w,h);g.restore()};
+const fill=(c,y=0,h=C.height)=>{g.fillStyle=c;g.fillRect(0,y,W,h)};
+
+const D={
+ // A: the page is one giant jigsaw. Twelve loose pieces of the barista puzzle lie on it, and meet at the bottom.
+ async a(){const R=26;size(R*U);fill(LAV);const pg=cut(W,R*U,4,R,3,"round"),P12=puz(12,4,3,7),own={};
+  const L=[],add=(r,c,h,w,paint,out=0)=>{const q={r,c,h,w,paint,out};L.push(q);for(let a=r;a<r+h;a++)for(let b=c;b<c+w;b++)own[a+","+b]=q};
+  // an edge of cell (a,b); tabs always point away from a text panel, so nothing pushes into its words
+  const DIR=[[-1,0],[0,1],[1,0],[0,-1]],edge=(a,b,k)=>{const e=pg.pieces[a*4+b].outline.slice(k*9,k*9+10),me=own[a+","+b],he=own[(a+DIR[k][0])+","+(b+DIR[k][1])];
+   const mo=me.out||0,ho=he?.out||0;if(mo===ho)return e;const ax=k%2?0:1,base=[a*U,(b+1)*U,(a+1)*U,b*U][k],away=(mo>ho?1:-1)*(k===1||k===2?1:-1),bump=(e[4][ax]+e[5][ax])/2-base;if(Math.abs(bump)<5)return e;
+   return Math.sign(bump)===away?e:e.map(q=>ax?[q[0],2*base-q[1]]:[2*base-q[0],q[1]])};
+  const path=q=>{const inn=(a,b)=>a>=q.r&&a<q.r+q.h&&b>=q.c&&b<q.c+q.w,E=[];for(let a=q.r;a<q.r+q.h;a++)for(let b=q.c;b<q.c+q.w;b++)DIR.forEach(([m,n],k)=>{if(!inn(a+m,b+n))E.push(edge(a,b,k))});
+   const key=v=>v.map(x=>x.toFixed(1)).join();let e=E.shift();const o=[e[0]];for(;;){o.push(...e.slice(1));const i=E.findIndex(v=>key(v[0])===key(e[9]));if(i<0)break;e=E.splice(i,1)[0]}
+   const z=new Path2D;trace(z,o);return z};
+  const col=c=>(x,y,w,h)=>tint(c,x,y,w,h),img=(i,fx,fy)=>(x,y,w,h)=>cover(i,x,y,w,h,fx,fy);
+  const I={};await Promise.all(["cafe/storefront","cafe/night-cafe","cafe/rainy-window","cafe/bakery-shelf","cafe/terrace","cafe/pancakes","desk/book-cat","desk/sewing","desk/night-desk","desk/painting","desk/study-desk"].map(async n=>I[n]=await pic(n)));
+  const F={click:40,trays:22,finish:8};if(BAND)F[BAND.n]=BAND.f;
+  const game=(f,bg)=>(x,y,w,h)=>{g.fillStyle=bg;g.fillRect(x,y,w,h);const fh=f.height*W/f.width;g.drawImage(f,0,y+(h-fh)/2,W,fh)};
+  add(2,0,1,1,img(I["cafe/storefront"],.1,1));
+  add(3,0,2,4,game(await fr("click",F.click),"#f4d9e0"));
+  add(5,0,1,3,col("#ffc9d6"),1);
+  add(6,0,2,2,img(I["cafe/night-cafe"],.92,.5));add(6,2,2,2,col("#fff3d2"),1);
+  add(8,1,1,3,col("#cfe6cd"),2);
+  add(9,0,2,4,game(await fr("trays",F.trays),"#d3e2cc"));
+  ["desk/book-cat","cafe/bakery-shelf","desk/sewing","cafe/rainy-window","desk/painting","cafe/pancakes","desk/night-desk","cafe/terrace"].forEach((n,i)=>add(11+(i>>2),i%4,1,1,img(I[n],[.28,.5,.35,.05,.35,.6,.55,.32][i],[.3,.5,.9,.9,.4,.6,.6,.85][i])));
+  add(13,0,1,3,col("#d9cbee"),1);
+  add(14,0,2,2,col("#ffd9c4"),1);add(14,2,2,2,img(I["desk/study-desk"],.35,.5));
+  add(16,0,2,4,col("#fff8ee"),2);
+  add(23,0,3,4,wall);
+  for(const q of L)q.p=path(q);
+  for(const q of L)card(q.p,U,()=>q.paint(q.c*U-90,q.r*U-90,q.w*U+180,q.h*U+180));
+  const fy=18*U+260,f3=await fr("finish",F.finish);g.save();g.beginPath();g.rect(0,fy,W,780);g.clip();g.drawImage(f3,0,fy,W,780);g.restore();
+  const yw=23*U;for(const[i,x,y,w,r]of[[I["cafe/storefront"],56,yw+150,236,-2],[BAR,296,yw+116,328,1],[I["desk/book-cat"],630,yw+150,236,2]]){string(x,y+14,w);framed(i,x,y,w,r)}
+  shelf(yw+636);prop("cake",36,yw+500,190);prop("plant",716,yw+474,168);
+  // all twelve loose pieces, once each (piece 5 is the one dropped in last, in the finish scene)
+  for(const[i,x,y,r]of[[0,640,120,-8],[1,822,196,14],[7,112,356,-14],[2,352,548,6],[8,94,18*U+176,-12],[3,812,5*U+118,-9],[4,112,8*U+112,10],[6,812,13*U+112,8],[10,826,18*U+176,9],[11,160,16*U+150,-8],[9,486,16*U+142,8]])loose(P12,i,x,y,166,r);
+  prop("cat",440,262,310);prop("mug",268,250,150,-6);prop("pencils",752,400,132,14);
+  // controls, shown with the game's own things
+  const cy=16*U+150;loose(P12,9,362,cy+34,74,8);
+  const l=drawLid(2048,1536,.4,BAR),k=.118;g.save();g.translate(762,cy);g.rotate(.05);g.drawImage(l.canvas,-l.canvas.width*k/.8,-l.canvas.height*k/.8,l.canvas.width*k/.4,l.canvas.height*k/.4);g.restore();
+  text(44,52,480,88,"Every piece<br>has a home.");
+  text(52,5*U+40,640,74,"It clicks in.<br>You exhale.");
+  text(2*U+56,6*U+46,380,100,"12 to<br>1000<small>pieces, cut just<br>the way you like</small>",{sm:44});
+  text(U+56,8*U+40,640,74,"Messy table?<br>Trays sort it.");
+  text(52,13*U+44,640,68,"Sixteen pictures,<br>or your own photo.");
+  text(52,14*U+84,400,78,"Build it<br>together.<small>Share a code,<br>meet at one table.</small>",{sm:42});
+  [["Drag","any piece"],["Zoom","scroll or pinch"],["Peek","hold Space"]].forEach(([a,b],i)=>text(10+i*300,16*U+270,300,60,a+"<small>"+b+"</small>",{cls:"c",sm:38}));
+  text(200,18*U+104,520,64,"You just passed<br>all twelve pieces.",{cls:"c"});
+  text(160,yw+420,600,68,"Now hang it on<br>your café wall.",{cls:"c"});
+ },
+ // B: one long table seen from above: lid off, tip the pieces out, follow the trail to the finished picture.
+ async b(){size(5000);fill("#ece2d2");g.save();g.globalAlpha=.9;for(let y=0;y<5000;y+=920)for(const x of[0])g.drawImage(A.wood,x,y,920,920);g.fillStyle="rgba(255,240,220,.42)";g.fillRect(0,0,W,5000);g.restore();
+  const p=puz(48,8,6,5),b=boxSize(2048,1536);
+  const lid=drawLid(2048,1536,.75,BAR);g.save();g.translate(470,330);g.rotate(-.07);const lk=620/2048;g.drawImage(lid.canvas,-lid.canvas.width*lk/.75/2,-lid.canvas.height*lk/.75/2,lid.canvas.width*lk/.75,lid.canvas.height*lk/.75);g.restore();
+  prop("washi-0",120,60,60,40);paper(60,650,430,170,-3);text(100,700,370,64,"Lift the lid.",{r:-3});
+  prop("mug",640,640,220,8);
+  let q=0;const order=[...Array(48).keys()].sort((a,c)=>(a*29)%48-(c*29)%48);
+  for(let i=0;i<30;i++){const u=i/29,y=960+u*2300,x=460+Math.sin(u*Math.PI*3)*330+((i*37)%41-20)*2.4;loose(p,order[i],x,y,112,(i*67)%80-40)}
+  paper(470,1130,400,300,3);text(510,1180,330,58,"Tip them out.<small>12 to 1000 pieces</small>",{r:3,sm:38});
+  prop("pencils",40,1280,190,-8);
+  prop("tray",60,1640,560,-3);for(let i=0;i<10;i++)loose(p,[0,1,2,8,16,24,40,41,42,7][i],150+(i%5)*95,1770+(i>4?120:0),88,(i*31)%30-15);
+  paper(530,1960,350,200,4);text(570,2004,290,54,"Trays sort the mess.",{r:4});
+  prop("sticky",70,2330,330,-4);text(122,2400,230,50,"Sixteen<br>pictures",{r:-18});
+  prop("plant",690,2500,200);prop("cake",60,2880,300,0);
+  paper(430,2960,430,250,-2);text(475,3005,350,56,"Or cut up your own photo.",{r:-2});
+  box(150,3440,620,p,[...Array(48).keys()].filter(i=>![27,28,36].includes(i)));loose(p,27,120,4030,78,-14);loose(p,28,800,3990,78,20);
+  prop("cat",560,4080,330);text(60,4150,470,84,"Last piece.<br>Always the best.");
+  framed(BAR,200,4450,520,-2)},
+ // C: the café wall: the page is the game's wallpaper, every feature is a framed picture on a string.
+ async c(){size(4700);wall(0,0,W,4700);const I=async n=>pic(n);
+  text(60,70,800,110,"Pieceful",{cls:"c logo"});text(60,210,800,50,"Finish a puzzle. Hang it up.",{cls:"c"});
+  const H=async(i,x,y,w,r)=>{string(x,y+16,w);framed(i,x,y,w,r)};
+  const plate=(x,y,w,s,html)=>{const d=text(x,y,w,s,html,{cls:"c",sm:36});d.style.cssText+=";background:#fff8ee;border:4px solid #c9a58a;border-radius:16px;padding:16px 20px"};
+  await H(await fr("click",40),130,400,660,-1);plate(260,920,400,48,"Click. Exhale.");
+  shelf(1330);prop("cat",60,1085,310);prop("mug",420,1165,180);prop("cake",650,1130,230);
+  await H(await I("cafe/storefront"),40,1540,400,-2);await H(await I("desk/book-cat"),490,1500,390,2);await H(await I("cafe/rainy-window"),60,1960,370,1.5);await H(await I("desk/sewing"),480,1900,400,-1.5);plate(170,2290,580,48,"Sixteen pictures,<br>or your own photo");
+  await H(await fr("trays",22),90,2640,740,1);plate(190,3225,540,48,"Trays sort the mess");
+  shelf(3640);prop("plant",90,3420,210);prop("pencils",370,3440,170,60);prop("mug",650,3490,180);
+  await H(BAR,170,3850,580,0);text(60,4400,800,76,"Your wall is waiting.",{cls:"c"})}
+};
+await document.fonts.load("600 40px Fredoka");await D[Q.get("d")??"a"]();await document.fonts.ready;
+// redraw one band with frame f of a scene, for the GIF slices
+window.band=async(n,f,y,h)=>{BAND={n,f,y,h};g.save();await D.a();g.restore();BAND=null;return 1};
+window.READY=C.height/K;
+</script>
