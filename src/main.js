@@ -160,12 +160,14 @@ function zoneSlots(puz, zones, n) {
   return out.slice(0, n).map((q) => [q.x, q.y]);
 }
 // ---- sort trays beside the box (Edges, Colours, Extras): a column left of the box on wide screens, a row under it on tall ones ----
+// `show`: which of the three the player keeps (Settings > Puzzle, or the Trays button); the ones shown share the room
 const TRAY_MIN = 48;
 const TRAYS = [["Edges", 0.48], ["Colours", 0.32], ["Extras", 0.2]];
 const trayStep = ({ cw, ch, pad }) => ({ sx: cw + pad * 0.9, sy: ch + pad * 0.9 });
 const trayRim = (w, h) => Math.round(Math.min(Math.max(w, h) * 0.05, Math.min(w, h) * 0.12));   // a long thin tray keeps a thin rim
-function trayRects(puz, portrait) {
-  if (puz.pieces.length < TRAY_MIN) return [];   // small puzzles: no trays, the pieces and the box are the whole table
+function trayRects(puz, portrait, show = [true, true, true]) {
+  if (puz.pieces.length < TRAY_MIN || !show.some(Boolean)) return [];   // small puzzles (or every tray off): the pieces and the box are the whole table
+  const vis = TRAYS.filter((_, k) => show[k]);
   const { W, H, cw, ch, pad, rim, peek, cols, rows } = puz, E = 2 * (cols + rows) - 4, { sx, sy } = trayStep(puz), g = pad * 0.9;
   const fit = (len, fixed) => {   // the free side: big enough for every edge piece at 80% spacing
     let v = Math.max(cw, ch) * 3;
@@ -178,23 +180,29 @@ function trayRects(puz, portrait) {
     return Math.max(len * 0.3, Math.min(len * (portrait ? 1.8 : 0.75), v));   // tall screens have room below the box
   };
   // every tray holds at least one piece with room around it (a tray thinner than a piece is no use)
-  const sizes = (total, piece) => {
-    const min = (piece * 1.3 + pad) / 0.76, out = TRAYS.map(([, f]) => total * f);
+  const sizes = (total, piece, fr) => {
+    const min = (piece * 1.3 + pad) / 0.76, sum = fr.reduce((a, f) => a + f, 0), out = fr.map((f) => (total * f) / sum);
     for (let k = 1; k < out.length; k++) if (out[k] < min) { out[0] -= min - out[k]; out[k] = min; }
     return out[0] >= min ? out : null;
   };
   const out = [];
   if (!portrait) {
-    const total = H + 2 * rim + peek - 2 * g, hs = sizes(total, ch) ?? TRAYS.map(([, f]) => total * f), w = fit(W, hs[0]), x1 = -rim - g * 1.6;   // as tall as the box and its lid
+    // as tall as the box and its lid; the trays shown share that height. The column is as wide as Edges needs (all three: the usual width)
+    const all = H + 2 * rim + peek, fr = vis.map(([, f]) => f), total = all - (vis.length - 1) * g, hs = sizes(total, ch, fr) ?? fr.map((f) => (total * f) / fr.reduce((a, q) => a + q, 0));
+    const t3 = all - 2 * g, w = fit(W, show[0] ? hs[0] : (sizes(t3, ch, TRAYS.map(([, f]) => f)) ?? [t3 * TRAYS[0][1]])[0]), x1 = -rim - g * 1.6;
     let y = -rim - peek;
-    TRAYS.forEach(([name], k) => { out.push({ name, x0: x1 - w, x1, y0: y, y1: y + hs[k] }); y += hs[k] + g; });
+    vis.forEach(([name], k) => { out.push({ name, x0: x1 - w, x1, y0: y, y1: y + hs[k] }); y += hs[k] + g; });
   } else {
     // tall screens: Edges gets the full width (its pieces lie in a readable grid, not a tall thin pile); Colours and Extras share a second row
+    // (one of them alone takes the whole row; without Edges the row moves up under the box)
     const gx = g * 1.8, total = W + 2 * rim - 2 * gx, y0 = H + rim + g * 1.6;
     const h = fit(H, W + 2 * rim), h2 = Math.max(ch * 1.3 + pad * 2 + 2 * trayRim(cw * 2, ch * 2), h * 0.6), half = (total + g) * 0.58;
-    out.push({ name: TRAYS[0][0], x0: -rim, x1: W + rim, y0, y1: y0 + h });
-    out.push({ name: TRAYS[1][0], x0: -rim, x1: -rim + half, y0: y0 + h + g * 1.4, y1: y0 + h + g * 1.4 + h2 });
-    out.push({ name: TRAYS[2][0], x0: -rim + half + g, x1: W + rim, y0: y0 + h + g * 1.4, y1: y0 + h + g * 1.4 + h2 });
+    const y2 = show[0] ? y0 + h + g * 1.4 : y0, row = [1, 2].filter((k) => show[k]);
+    if (show[0]) out.push({ name: TRAYS[0][0], x0: -rim, x1: W + rim, y0, y1: y0 + h });
+    if (row.length === 2) {
+      out.push({ name: TRAYS[1][0], x0: -rim, x1: -rim + half, y0: y2, y1: y2 + h2 });
+      out.push({ name: TRAYS[2][0], x0: -rim + half + g, x1: W + rim, y0: y2, y1: y2 + h2 });
+    } else if (row.length) out.push({ name: TRAYS[row[0]][0], x0: -rim, x1: W + rim, y0: y2, y1: y2 + h2 });
   }
   const r = Math.min(...out.map((t) => trayRim(t.x1 - t.x0, t.y1 - t.y0)));   // one rim for all trays, so their wooden edges line up
   for (const t of out) Object.assign(t, { ix0: t.x0 + r, iy0: t.y0 + r, ix1: t.x1 - r, iy1: t.y1 - r });
@@ -248,7 +256,7 @@ class Desk extends Phaser.Scene {
     // its colour keys belong to another picture, a time-lapse cut short would block saving)
     this.run = (this.run ?? 0) + 1;
     clearTimeout(this.saveTimer);
-    Object.assign(this, { saveTimer: null, frameImg: null, _hues: null, replaying: false, turning: null, slide: null, wz: null, lastTap: null, remoteUp: null, glideTw: null, finishRect: null });
+    Object.assign(this, { saveTimer: null, frameImg: null, _hues: null, replaying: false, turning: null, slide: null, wz: null, lastTap: null, remoteUp: null, glideTw: null, finishRect: null, gliding: new Set() });
     this.saved = data.save ?? null;
     this.item = data.item; this.picture = data.picture;
     this.count = this.saved?.count ?? data.count ?? Number(params.get("n") ?? 48);
@@ -267,7 +275,8 @@ class Desk extends Phaser.Scene {
     const cam = this.cameras.main;
     const puz = (this.puz = makePuzzle(this.count, this.seed, this.picture, this.style));
     this.portrait = this.aspect() < 1.15;
-    this.trays = trayRects(puz, this.portrait);
+    this.trays = trayRects(puz, this.portrait, ui.trayShow());
+    this.trayOut = this.saved?.trayOut ?? {};   // pieces a hidden tray put on the table: { name: [[i, x, y], ...] }
     let b;
     if (this.saved) b = this.board = load(this.saved.board, puz.cw, puz.ch);
     else {
@@ -372,6 +381,7 @@ class Desk extends Phaser.Scene {
 
   // ---- sort trays ----
   drawTrays(k) {
+    this.kk = k;   // (drawn again when the player turns trays on or off)
     this.trayTags = []; this.trayImgs = [];
     this.trays.forEach((t, n) => {
       const key = `tray${n}`, iw = t.ix1 - t.ix0, ih = t.iy1 - t.iy0;
@@ -406,6 +416,7 @@ class Desk extends Phaser.Scene {
     }
   }
   trayAt(x, y) { return this.trays.findIndex((t) => x > t.ix0 && x < t.ix1 && y > t.iy0 && y < t.iy1); }
+  tray(name) { return this.trays.findIndex((t) => t.name === name); }   // -1: hidden (or a puzzle too small for trays)
   trayOf(i) {
     const b = this.board;
     if (group(b, i).length > 1 || this.locked(i)) return -1;
@@ -426,21 +437,142 @@ class Desk extends Phaser.Scene {
   }
   // one tap: every loose edge piece goes to the Edges tray
   edgesToTray() {
-    if (this.finished || !this.trays.length) return 0;
+    const k = this.tray("Edges");
+    if (this.finished || k < 0) { if (!this.finished && this.puz.pieces.length >= TRAY_MIN) ui.note("The Edges tray is hidden."); return 0; }
     const b = this.board, ids = this.loose().filter((i) => isEdge(b, i)).sort((i, j) => i - j);
     if (!ids.length) { ui.note("No loose edge pieces left."); return 0; }
-    return this.layoutTray(0, ids);
+    return this.layoutTray(k, ids);
   }
   // one tap: loose inner pieces go to the Colours tray, sorted by colour (as many as fit neatly)
   coloursToTray() {
-    if (this.finished || !this.trays.length) return 0;
-    const b = this.board, hue = this.hues(), t = this.trays[1];
-    const have = this.trayList(1), room = Math.max(0, traySlots(this.puz, t, 1e6).cap - have.length);
+    const k = this.tray("Colours");
+    if (this.finished || k < 0) { if (!this.finished && this.puz.pieces.length >= TRAY_MIN) ui.note("The Colours tray is hidden."); return 0; }
+    const b = this.board, hue = this.hues(), t = this.trays[k];
+    const have = this.trayList(k), room = Math.max(0, traySlots(this.puz, t, 1e6).cap - have.length);
     const ids = this.loose().filter((i) => !isEdge(b, i)).sort((i, j) => hue[i] - hue[j]).slice(0, room);
     if (!ids.length) { ui.note(room ? "No loose pieces to sort." : "The Colours tray is full."); return 0; }
     const all = [...have, ...ids].sort((i, j) => hue[i] - hue[j]);
     this.glide(all, traySlots(this.puz, t, all.length).out, true, false);
     return ids.length;
+  }
+  // Settings > Puzzle (or the Trays button) turned trays on or off. The trays shown share the room beside the box. The pieces of a
+  // hidden tray come back onto the table as one neat block where that tray was; pieces never moved since the deal close up round the
+  // new table (so the box gets the room); everything the player put down stays where it is. Then the view refits.
+  setTrays(show) {
+    if (!this.puz || this.building || this.finished || this.replaying) return;   // (a finished table has no trays; the next puzzle uses the choice)
+    for (const land of [...this.gliding]) land();   // pieces still on their way arrive first (trays switched twice in a row)
+    const before = new Map(this.trays.map((q, k) => [q.name, this.trayList(k).filter((i) => !this.pocket.includes(i))]));
+    const next = trayRects(this.puz, this.portrait, show);
+    if (next.map((q) => q.name).join() === this.trays.map((q) => q.name).join()) return;
+    this.trays = next;
+    for (const o of [...this.trayImgs, ...this.trayTags]) o.destroy();
+    this.drawTrays(this.kk);
+    if (this.drag) this.drag.from = -1;   // (a tray number from the old layout)
+    const b = this.board, { cw, ch } = this.puz, all = this.puz.pieces.map((p) => p.i), rec = this.rec;
+    const dealt = (ids, slots) => {   // pieces never moved: dealt again, not a move (the time-lapse starts them there)
+      this.glide(ids, slots);
+      if (!rec) return;
+      rec.ev.pop();
+      ids.forEach((i, k) => { rec.start[2 * i] = R1(slots[k][0]); rec.start[2 * i + 1] = R1(slots[k][1]); });
+    };
+    if (rec && !rec.ev.length && !this.pocket.length) { const ids = shuffle([...all], rng(this.seed ^ 0x9e37)); dealt(ids, this.ring(ids.length)); return; }   // nothing moved yet: a new deal, as a new puzzle gets
+    const ids = [], to = [], kept = new Set(), held = (i) => this.pocket.includes(i) || (this.drag && find(b, this.drag.i) === find(b, i));
+    // a tray shown again takes back the pieces it put on the table, those still lying where it left them
+    const back = (name) => (this.trayOut[name] ?? []).filter(([i, x, y]) => group(b, i).length === 1 && !this.locked(i) && !held(i) && Math.abs(b.x[i] - x) < 0.5 && Math.abs(b.y[i] - y) < 0.5).map(([i]) => i);
+    this.trays.forEach((q) => {   // a tray still shown: its pieces line up in it again (it may have moved or changed size)
+      const list = before.get(q.name) ?? back(q.name);
+      delete this.trayOut[q.name];
+      for (const i of list) kept.add(i);
+      if (list.length) { ids.push(...list); to.push(...traySlots(this.puz, q, list.length).out); }
+    });
+    const mid = (list) => [list.reduce((a, i) => a + b.x[i], 0) / list.length, list.reduce((a, i) => a + b.y[i], 0) / list.length];
+    const blocks = [...before].map(([name, list]) => ({ name, ids: list.filter((i) => !kept.has(i)) })).filter((q) => q.ids.length).map((q) => ({ ...q, at: mid(q.ids) }));   // from a hidden tray
+    const moving = new Set(blocks.flatMap((q) => q.ids));
+    const over = (i) => this.trays.some((q) => b.x[i] + cw > q.x0 && b.x[i] < q.x1 && b.y[i] + ch > q.y0 && b.y[i] < q.y1);
+    const loose = all.filter((i) => !kept.has(i) && !moving.has(i) && !held(i) && !this.lockedGroup(i));
+    const fresh = loose.filter((i) => rec && group(b, i).length === 1 && Math.abs(b.x[i] - rec.start[2 * i]) < 0.5 && Math.abs(b.y[i] - rec.start[2 * i + 1]) < 0.5);
+    const placed = loose.filter((i) => !fresh.includes(i)), single = (i) => group(b, i).length === 1;
+    const slid = this.slideClear([...new Set(placed.filter((i) => !single(i) && over(i)).map((i) => find(b, i)))], placed.filter((i) => !single(i)));   // a joined group the trays now cover
+    const covered = placed.filter((i) => single(i) && (over(i) || slid.some((k) => Math.abs(b.x[i] - b.x[k]) < cw / 2 && Math.abs(b.y[i] - b.y[k]) < ch / 2)));   // a piece the trays (or a group that slid) now cover moves too
+    if (covered.length) blocks.push({ ids: covered, at: mid(covered) });
+    const spot = this.spots(blocks, fresh, placed.filter((i) => !covered.includes(i)).map((i) => [b.x[i], b.y[i]]));
+    for (const q of blocks) {
+      for (const i of q.ids) { ids.push(i); to.push(spot.get(i)); }
+      if (q.name) this.trayOut[q.name] = q.ids.map((i) => [i, ...spot.get(i)]);
+    }
+    if (ids.length) this.glide(ids, to);
+    if (fresh.length) dealt(fresh, fresh.map((i) => spot.get(i)));
+    if (!ids.length && !fresh.length) this.fit(true);
+  }
+  // Joined groups (`roots`) lying where trays come up slide to the nearest spot clear of the trays, the box, the lid and every other
+  // group (`grouped`: all pieces in loose groups). Returns the pieces that moved.
+  slideClear(roots, grouped) {
+    const b = this.board, { W, H, cw, ch, pad, rim } = this.puz, m = pad * 0.6, lb = this.lidImg.getBounds();
+    const box = (i) => { const g = group(b, i), xs = g.map((k) => b.x[k]), ys = g.map((k) => b.y[k]); return { x0: Math.min(...xs) - m, y0: Math.min(...ys) - m, x1: Math.max(...xs) + cw + m, y1: Math.max(...ys) + ch + m }; };
+    const walls = [{ x0: -rim, y0: -rim, x1: W + rim, y1: H + rim }, { x0: lb.x, y0: lb.y, x1: lb.right, y1: lb.bottom }, ...this.trays,
+      ...[...new Set(grouped.map((i) => find(b, i)))].filter((g) => !roots.includes(g)).map(box)];
+    for (const g of roots) {
+      const r = box(g), xs = [0, ...walls.flatMap((o) => [o.x0 - m - r.x1, o.x1 + m - r.x0])], ys = [0, ...walls.flatMap((o) => [o.y0 - m - r.y1, o.y1 + m - r.y0])];
+      let best = null;
+      for (const dx of xs) for (const dy of ys) {
+        const d = Math.hypot(dx, dy);
+        if ((!best || d < best.d) && walls.every((o) => r.x1 + dx <= o.x0 || r.x0 + dx >= o.x1 || r.y1 + dy <= o.y0 || r.y0 + dy >= o.y1)) best = { d, dx, dy };
+      }
+      moveGroup(b, g, best.dx, best.dy); this.sync(g);   // (there is always one: past everything)
+      coop.send("drop", { i: g, x: b.x[g], y: b.y[g], tol: 0 });
+      walls.push(box(g));
+    }
+    return roots.flatMap((g) => [...group(b, g)]);
+  }
+  // Spots on the table (top-left corners) on an even lattice round the box, the lid and the trays, clear of them and of the pieces that
+  // stay (`stay`: top-left corners). `blocks` ({ ids, at }): each lands side by side in a neat block (rows of the tray's order) as near
+  // to `at` as there is room; `fresh` pieces fill the free spots nearest the box, ring by ring, so the table stays compact.
+  spots(blocks, fresh, stay) {
+    const { cw, ch, pad, rim, W, H } = this.puz, b = this.board, c = this.core(), lb = this.lidImg.getBounds(), m = pad * 0.5;
+    const L = lattice({ ...this.puz, W: c.x1 - c.x0, H: c.y1 - c.y0, rim: 0, peek: 0 });
+    const walls = [{ x0: -rim, y0: -rim, x1: W + rim, y1: H + rim }, { x0: lb.x, y0: lb.y, x1: lb.right, y1: lb.bottom }, ...this.trays];
+    const pos = (j, i) => { const [x, y] = L.at(j, i); return [x + c.x0, y + c.y0]; };
+    const memo = new Map(), out = new Map();
+    const free = (j, i) => {
+      const key = `${j},${i}`;
+      if (!memo.has(key)) {
+        const [x, y] = pos(j, i);
+        memo.set(key, walls.every((o) => x + cw + m <= o.x0 || x - m >= o.x1 || y + ch + m <= o.y0 || y - m >= o.y1)
+          && stay.every(([sx, sy]) => Math.abs(x - sx) >= cw + pad || Math.abs(y - sy) >= ch + pad));
+      }
+      return memo.get(key);
+    };
+    const take = (i, j, r) => { memo.set(`${j},${r}`, false); out.set(i, pos(j, r)); };
+    for (const { ids, at: [tx, ty] } of blocks) {
+      const n = ids.length;
+      let best = null;
+      for (let R = 8; !best && R <= 64; R *= 2) for (let cols = 1; cols <= n; cols++) {
+        const rows = Math.ceil(n / cols);
+        if ((cols > 1 && Math.ceil(n / (cols - 1)) === rows) || cols > rows * 3 || rows > cols * 3) continue;   // (one shape per row count; never a long thin line)
+        const bw = (cols - 1) * L.sx, bh = (rows - 1) * L.sy;
+        for (let j0 = 1 - R; j0 <= L.mx - 1 + R; j0++) for (let i0 = 1 - R; i0 <= L.my - 1 + R; i0++) {
+          const [x, y] = pos(j0, i0), score = Math.hypot(x + bw / 2 - tx, y + bh / 2 - ty) + 0.3 * Math.abs(bw - bh);   // near, and squarish
+          if (best && score >= best.score) continue;
+          let ok = true;
+          for (let q = 0; q < n && ok; q++) ok = free(j0 + (q % cols), i0 + Math.floor(q / cols));
+          if (ok) best = { score, j0, i0, cols };
+        }
+      }
+      ids.forEach((i, q) => (best ? take(i, best.j0 + (q % best.cols), best.i0 + Math.floor(q / best.cols)) : out.set(i, [b.x[i], b.y[i]])));
+    }
+    if (fresh.length) {
+      const ring = (j, i) => Math.max(j < 1 ? 1 - j : j > L.mx - 1 ? j - L.mx + 1 : 0, i < 1 ? 1 - i : i > L.my - 1 ? i - L.my + 1 : 0), cells = [];
+      for (let r = 0; r <= 80 && cells.length < fresh.length; r++)
+        for (let j = 1 - r; j <= L.mx - 1 + r; j++) for (let i = 1 - r; i <= L.my - 1 + r; i++) if (ring(j, i) === r && free(j, i)) cells.push([j, i]);
+      const cx = (c.x0 + c.x1) / 2, cy = (c.y0 + c.y1) / 2, used = new Set();
+      for (const i of [...fresh].sort((p, q) => Math.hypot(b.x[p] - cx, b.y[p] - cy) - Math.hypot(b.x[q] - cx, b.y[q] - cy))) {   // nearest the box first, each to the free spot nearest to it
+        let best = -1, bd = Infinity;
+        cells.forEach(([j, r], k) => { if (used.has(k)) return; const [x, y] = pos(j, r), d = Math.hypot(x - b.x[i], y - b.y[i]); if (d < bd) { bd = d; best = k; } });
+        if (best < 0) { out.set(i, [b.x[i], b.y[i]]); continue; }
+        used.add(best); take(i, ...cells[best]);
+      }
+    }
+    return out;
   }
   // a colour key per piece: hue for colourful pieces, then the greys and creams from dark to light
   hues() {
@@ -769,7 +901,7 @@ class Desk extends Phaser.Scene {
     const free = (i) => !(this.drag && find(b, this.drag.i) === find(b, i)) && group(b, i).length === 1 && !this.locked(i) && !this.pocket?.includes(i);
     const step = (t) => from.forEach(([i, x, y], k) => { if (!free(i)) return; b.x[i] = x + (slots[k][0] - x) * t; b.y[i] = y + (slots[k][1] - y) * t; this.sync(i); });
     if (REDUCED) { step(1); if (mine && refit) this.fit(false); this.labelTrays(); }
-    else { const o = { t: 0 }; this.tweens.add({ targets: o, t: 1, duration: 480, ease: "Cubic.easeInOut", onUpdate: () => step(o.t), onComplete: () => { if (mine && refit) this.fit(true); this.labelTrays(); this.saveSoon(); } }); }
+    else { const o = { t: 0 }, tw = this.tweens.add({ targets: o, t: 1, duration: 480, ease: "Cubic.easeInOut", onUpdate: () => step(o.t), onComplete: () => { this.gliding.delete(land); if (mine && refit) this.fit(true); this.labelTrays(); this.saveSoon(); } }), land = () => { tw.stop(); this.gliding.delete(land); step(1); }; this.gliding.add(land); }
     audio.play("pick");
     this.saveSoon();
     return ids.length;
@@ -1107,7 +1239,7 @@ class Desk extends Phaser.Scene {
 
   // ---- auto-save (IndexedDB) ----
   snapshot() {
-    return { v: 1, count: this.count, seed: this.seed, L: this.puz.L, image: this.item.ref, board: save(this.board), trays: [],
+    return { v: 1, count: this.count, seed: this.seed, L: this.puz.L, image: this.item.ref, board: save(this.board), trays: [], trayOut: this.trayOut,
       elapsed: Math.round(this.elapsed()), finished: !!this.finished, at: Date.now(), rec: this.rec, stats: this.stats,
       hard: this.hard, mystery: this.mystery, crop: this.crop, rot: [...this.rot], daily: this.daily ?? null, style: this.style };
   }
@@ -1157,6 +1289,7 @@ const DESKS = {
   wood: { title: "Wood table", color: "#b98a5e", tex: "wood" },
 };
 const DEFAULT_DESK = "lavender";
+const TRAY_KEYS = ["trayEdges", "trayColours", "trayExtras"];   // Settings > Puzzle switches (stored like the other settings), in TRAYS order
 // the player's cover (a Pieceful picture) and mood line for each track
 const MOODS = {
   cafe: ["cafe/storefront-thumb.webp", "Warm piano, morning café"], rain: ["cafe/rainy-window-thumb.webp", "Soft rain on the window"],
@@ -1166,7 +1299,7 @@ const MOODS = {
 // shortcut keys: id: [default key, button it presses, label]
 const KEY_ACTIONS = {
   outside: ["o", "orgOutside", "Organize pieces outside frame"], shuffle: ["k", "orgShuffle", "Shuffle pieces outside frame"], edges: ["e", "orgEdges", "Edge pieces to the Edges tray"],
-  colours: ["c", "orgColours", "Sort by colour into the Colours tray"],
+  colours: ["c", "orgColours", "Sort by colour into the Colours tray"], trays: ["h", "traysBtn", "Show or hide the sort trays"],
   glow: ["r", "orgGlow", "Highlight loose pieces"], centre: ["x", "orgCenter", "Find centre"], peek: ["p", "previewBtn", "Peek at the picture"], new: ["n", "new", "New puzzle"],
   together: ["t", "togetherBtn", "Play together"],
 };
@@ -1260,7 +1393,7 @@ const coach = {
   dropped(s, framed) {
     if (framed) { pref("coached", "1"); this.stop(); }
     else if (pref("coached") !== "1") { clearTimeout(this.timer); this.timer = setTimeout(() => this.show(), 3500); }
-    if (++this.drops === 3 && !this.edgesShown && s.trays.length) {
+    if (++this.drops === 3 && !this.edgesShown && s.tray("Edges") >= 0) {
       this.edgesShown = true; pref("edgesHint", "1");
       for (const e of document.querySelectorAll("#quickEdges")) { e.classList.remove("nudge"); void e.offsetWidth; e.classList.add("nudge"); setTimeout(() => e.classList.remove("nudge"), 4500); }
     }
@@ -1289,6 +1422,15 @@ const ui = {
         if (key === "toggle" && !$(id).checked && desk()?.drag?.sticky) desk().drop();
       };
     }
+    // sort trays: one switch each in Settings > Puzzle, and the Trays button hides or shows them all
+    TRAY_KEYS.forEach((k, n) => { $(k).onchange = () => { const show = this.trayShow(); show[n] = $(k).checked; this.setTrays(show); }; });
+    $("traysBtn").onclick = () => {
+      const show = this.trayShow();
+      if (show.some(Boolean)) { pref("traysLast", JSON.stringify(show)); this.setTrays([false, false, false]); return; }
+      let last = null;
+      try { last = JSON.parse(pref("traysLast") ?? "null"); } catch {}
+      this.setTrays(Array.isArray(last) && last.length === 3 && last.some(Boolean) ? last.map(Boolean) : [true, true, true]);   // the trays the player had before hiding them all
+    };
     for (const kind of ["music", "sfx"]) {
       const el = $(kind === "music" ? "musicVol" : "sfxVol");
       el.value = Math.round(audio.vol[kind] * 100);
@@ -1488,6 +1630,7 @@ const ui = {
     let saved = {};
     try { saved = JSON.parse(pref("keys") ?? "{}"); } catch {}
     this.keys = Object.fromEntries(Object.entries(KEY_ACTIONS).map(([id, [def]]) => [id, id in saved ? saved[id] : def]));
+    for (const id in this.keys) if (!(id in saved) && Object.values(saved).includes(this.keys[id])) this.keys[id] = "";   // (a newer action's default key the player already uses)
     const show = () => {
       $("keyList").replaceChildren(...Object.entries(KEY_ACTIONS).flatMap(([id, [, , label]]) => {
         const dt = document.createElement("dt"), b = document.createElement("button"), dd = document.createElement("dd");
@@ -1496,6 +1639,7 @@ const ui = {
         dt.append(b); return [dt, dd];
       }));
       for (const [id, [, btn]] of Object.entries(KEY_ACTIONS)) { const k = $(btn).querySelector?.("kbd"); if (k) k.textContent = (this.keys[id] ?? "").toUpperCase(); }
+      this.showTrays();   // (the Trays button's tooltip names its key)
     };
     addEventListener("keydown", (e) => {
       if (!this.binding) return;
@@ -1552,6 +1696,17 @@ const ui = {
     $("sfxOn").checked = audio.on.sfx;
   },
   setTimer(on) { $("timer").hidden = !on; $("timerToggle").checked = on; },
+  trayShow() { return TRAY_KEYS.map((k) => pref(k) !== "0"); },   // [Edges, Colours, Extras]
+  setTrays(show) { TRAY_KEYS.forEach((k, n) => pref(k, show[n] ? "1" : "0")); this.showTrays(); desk()?.setTrays(show); },
+  // the switches, the Trays button (crossed out while every tray is hidden) and the sort buttons of hidden trays
+  showTrays() {
+    const show = this.trayShow(), any = show.some(Boolean), key = (this.keys?.trays ?? "").toUpperCase(), label = any ? "Hide the sort trays" : "Show the sort trays";
+    TRAY_KEYS.forEach((k, n) => { $(k).checked = show[n]; });
+    document.body.classList.toggle("hide-edges", !show[0]); document.body.classList.toggle("hide-colours", !show[1]);
+    for (const e of document.querySelectorAll("#traysBtn, #quickTrays")) {
+      e.classList.toggle("off", !any); e.title = key ? `${label} (${key})` : label; e.setAttribute("aria-pressed", String(any));
+    }
+  },
   setPreview(on) {
     if (on && desk()?.mystery) return;   // (the P key too) a mystery puzzle has no preview
     if (on) this.placePreview();
@@ -1871,7 +2026,7 @@ const ui = {
   newPuzzle(s) {
     $("done").hidden = true; $("loading").hidden = true;
     if (s.item.ref.startsWith("pack/")) { pref("lastRef", s.item.ref); if (!s.daily) pref("lastN", String(s.count)); }
-    document.body.classList.toggle("no-trays", !s.trays.length);
+    document.body.classList.toggle("no-trays", s.puz.pieces.length < TRAY_MIN);   // (trays the player hid: see ui.showTrays)
     coach.start(s);
     $("previewBtn").hidden = !!s.mystery;   // mystery puzzle: no preview at all
     if (s.mystery) this.setPreview(false);
@@ -1950,7 +2105,7 @@ ui.cardSpace = () => {
 // Phone: a tab bar at the bottom (thumb reach) with the cup raised in the middle; the rest is in More.
 // The tool buttons live in the hidden .tools holder in index.html and are moved into the rail here.
 const SHORT = { togetherBtn: "Together", new: "Home", galleryBtn: "Café wall", organizeBtn: "Organize", previewBtn: "Peek", deskBtn: "Table", settingsBtn: "Settings", fullBtn: "Full screen",
-  quickTidy: "Tidy", quickEdges: "Edges", quickColours: "Colours", moreBtn: "More" };
+  quickTidy: "Tidy", quickEdges: "Edges", quickColours: "Colours", moreBtn: "More", traysBtn: "Trays", quickTrays: "Trays" };
 const PHONE = matchMedia("(max-width: 700px), (max-height: 500px)").matches;   // phones, portrait or landscape
 const SIDE_CARD = matchMedia("(max-height: 500px)");   // landscape phones: the finish card stands right of the picture
 const SIDE_OPTS = matchMedia("(min-aspect-ratio: 5/4) and (max-height: 760px)");   // wide, short windows: the crop picture stands left of the options (same query as index.html)
@@ -1964,6 +2119,11 @@ function initRail() {
     if (id === "quickTidy" || id === "quickEdges" || id === "quickColours") {
       const from = { quickTidy: "orgOutside", quickEdges: "orgEdges", quickColours: "orgColours" }[id], b = mk("button", "", svg($(from).querySelector("svg").innerHTML));
       b.id = id; b.title = `${$(from).childNodes[1].textContent.trim()} (${$(from).querySelector("kbd").textContent})`; b.onclick = () => $(from).click();
+      return b;
+    }
+    if (id === "quickTrays") {   // phone bar: stands in for Edges while the Edges tray is hidden, so the cup stays in the middle
+      const b = mk("button", "", $("traysBtn").querySelector("svg").outerHTML);
+      b.id = id; b.onclick = () => $("traysBtn").click();
       return b;
     }
     if (id === "moreBtn") { const b = mk("button", "", svg('<circle cx="5.5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="18.5" cy="12" r="1.4"/>')); b.id = id; b.title = "More"; return b; }
@@ -1983,17 +2143,17 @@ function initRail() {
     <path d="M12 18h34l-3 31a6 6 0 0 1-6 5H21a6 6 0 0 1-6-5z" class="outline"/><path d="M46 24h3a6 6 0 0 1 0 12h-4.2" class="outline"/></svg><span class="prog-n"></span>`);
   cup.title = "Pieces in the frame"; cup.setAttribute("role", "img");
   if (PHONE) {
-    dock("a-bar", "bar", btn("quickTidy"), btn("quickEdges"), cup, btn("previewBtn"), btn("moreBtn")).dataset.band = "top";   // the cup rises out of the bar on purpose
+    dock("a-bar", "bar", btn("quickTidy"), btn("quickEdges"), btn("quickTrays"), cup, btn("previewBtn"), btn("moreBtn")).dataset.band = "top";   // the cup rises out of the bar on purpose
     const m = mk("div", "menu more"); m.id = "moreSheet"; m.hidden = true;
     // one block per group: a phone on its side lays them out as columns, so nothing falls off the bottom
     const sec = (title, ids) => { const g = mk("div", "sec"); g.append(mk("h4", "", title)); for (const id of ids) { const b = btn(id); b.classList.add("item"); g.append(b); } m.append(g); };
-    sec("Sort", ["quickColours", "organizeBtn"]); sec("View", ["deskBtn", "fullBtn"]); sec("Puzzle", ["new", "togetherBtn", "galleryBtn", "settingsBtn"]);
+    sec("Sort", ["quickColours", "organizeBtn"]); sec("View", ["deskBtn", "traysBtn", "fullBtn"]); sec("Puzzle", ["new", "togetherBtn", "galleryBtn", "settingsBtn"]);
     document.body.append(m);
     // a pick in More closes More (a button that opens its own menu then opens it on top)
     m.addEventListener("click", () => { m.hidden = true; $("moreBtn").classList.remove("on"); });
   } else {   // Home (the Pieceful mark) on top, where a way out is looked for first; Settings last, at the bottom
     const top = mk("div", "grp top"); top.append(btn("new"));
-    dock("a-rail", "left", top, cup, mk("span", "prog-name"), group("Sort", ["quickTidy", "quickEdges", "quickColours", "organizeBtn"]), group("View", ["previewBtn", "deskBtn", "fullBtn"]),
+    dock("a-rail", "left", top, cup, mk("span", "prog-name"), group("Sort", ["quickTidy", "quickEdges", "quickColours", "organizeBtn"]), group("View", ["previewBtn", "deskBtn", "traysBtn", "fullBtn"]),
       group("Puzzle", ["togetherBtn", "galleryBtn", "settingsBtn"]));
   }
   // a short window (not full screen) shrinks the rail so its top and bottom never get cut off

@@ -4,7 +4,7 @@ import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { serve } from "./serve.mjs";
+import { serve, freePort } from "./serve.mjs";
 
 const n = Number(process.argv[2] ?? 500), move = Number(process.argv[3] ?? 100), cpuPhone = Number(process.argv[4] ?? 4), tag = process.argv[5] ?? "";
 const devices = [
@@ -14,7 +14,7 @@ const devices = [
 const engines = ["phaser", "pixi"];
 const server = serve(0);
 const httpPort = await new Promise((r) => server.once("listening", () => r(server.address().port)));
-const port = 9300 + Math.floor(Math.random() * 500);
+const port = await freePort();
 const chrome = spawn("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", ["--headless=new", "--hide-scrollbars", "--mute-audio",   // never make sound on Angel's laptop
   `--remote-debugging-port=${port}`, `--user-data-dir=${mkdtempSync(join(tmpdir(), "pz-"))}`, "about:blank"], { stdio: "ignore" });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

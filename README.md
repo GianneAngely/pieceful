@@ -5,9 +5,9 @@ A cozy jigsaw puzzle on a little wooden desk, by Angel (Gianne Angely). Solo, 12
 - Start screen with one Play button (continue, today's puzzle, or the next picture), a week of daily stamps and a streak.
 - Daily puzzle: the same picture and cut for everyone that day, seeded by the date (no server).
 - Picture packs (Cozy café, Desk life, pictures from Angel's games) with progress and stamps, or your own photo (stays on your device).
-- Thick cardboard pieces, sorting trays (from 48 pieces), preview, auto-save that survives an instant reload.
+- Thick cardboard pieces, sorting trays (from 48 pieces, each one can be shown or hidden; H or the Trays button hides them all), preview, auto-save that survives an instant reload.
 - Finish: the table clears, the seams melt, a wooden frame drops in, a short jingle; then hang it on the café wall.
-- Settings: music and effects volume, table colour, piece shape, easy snap, English / Bahasa Indonesia, text size, reduce motion, reset progress.
+- Settings: music and effects volume, table colour, piece shape, easy snap, sort trays on/off, English / Bahasa Indonesia, text size, reduce motion, reset progress.
 
 ## Run
 

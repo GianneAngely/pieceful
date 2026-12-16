@@ -4,7 +4,7 @@ import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { serve } from "./serve.mjs";
+import { serve, freePort } from "./serve.mjs";
 
 const args = process.argv.slice(2), flags = args.filter((a) => a.startsWith("--")), pos = args.filter((a) => !a.startsWith("--"));
 const flag = (n) => flags.find((f) => f.startsWith(`--${n}`))?.split("=")[1] ?? flags.includes(`--${n}`);
@@ -15,7 +15,7 @@ mkdirSync(out, { recursive: true });
 
 const server = serve(0);
 const httpPort = await new Promise((r) => server.once("listening", () => r(server.address().port)));
-const port = 9300 + Math.floor(Math.random() * 500);
+const port = await freePort();
 const chrome = spawn("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", ["--headless=new", "--hide-scrollbars", "--mute-audio",   // never make sound on Angel's laptop
   `--remote-debugging-port=${port}`, `--user-data-dir=${mkdtempSync(join(tmpdir(), "pz-"))}`, "about:blank"], { stdio: "ignore" });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -98,6 +98,45 @@ try {
   await sleep(700);
   check("dropping on a tray files it", (await ev("pd.scene.trayList(0).length")) === n0);
   await shot("2-edges-first");
+
+  // sort trays on/off: hiding a tray that holds pieces puts them back on the table, neatly and in view; the choice is kept
+  const nE = await ev("pd.scene.trayList(0).length"), nC = await ev("pd.scene.trayList(1).length");
+  const inView = `(() => { const s = pd.scene; return s.puz.pieces.every((p) => { const [x, y] = pd.at(p.i); return x > 0 && y > 0 && x < innerWidth && y < innerHeight; }); })()`;
+  const sortGone = `[...document.querySelectorAll('#quickEdges, #orgEdges, #quickColours, #orgColours')].every((e) => getComputedStyle(e).display === 'none')`;
+  await click("traysBtn"); await sleep(1600);
+  check("Trays button hides every tray", await ev("pd.scene.trays.length === 0 && pd.scene.loose().length === pd.scene.puz.pieces.length"));
+  check("pieces from hidden trays lie neatly outside the box (no overlaps)", await ev(ringOk));
+  check("every piece still in view", await ev(inView));
+  check("Edges and Colours sort buttons hide with their trays", await ev(sortGone));
+  await shot("2b-trays-hidden");
+  const hid = await ev("JSON.stringify(pd.scene.snapshot().board)");
+  await send("Page.reload"); await sleep(300); await ready();
+  check("hidden trays kept after reload", await ev(`pd.scene.trays.length === 0 && ['trayEdges', 'trayColours', 'trayExtras'].every((id) => !document.getElementById(id).checked) && JSON.stringify(pd.scene.snapshot().board) === ${JSON.stringify(hid)}`));
+  if (mobile) await click("traysBtn");
+  else { for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "h", code: "KeyH", windowsVirtualKeyCode: 72, text: type === "keyDown" ? "h" : undefined }); }
+  await sleep(1600);
+  check(`trays shown again (${mobile ? "button" : "H key"}) take their pieces back`, await ev(`pd.scene.trays.map((t) => t.name).join() === 'Edges,Colours,Extras' && pd.scene.trayList(0).length === ${nE} && pd.scene.trayList(1).length === ${nC}`),
+    await ev("pd.scene.trays.map((t, k) => t.name + ':' + pd.scene.trayList(k).length).join()"));
+  check("sort buttons back with their trays", await ev("!document.body.matches('.hide-edges, .hide-colours')"));
+  // one tray off in Settings: only its pieces come out, colour sort skips it with a note
+  await t_ev_click("#trayColours"); await sleep(1300);
+  check("Colours off in Settings: its pieces come out, Edges stay", await ev(`pd.scene.trays.map((t) => t.name).join() === 'Edges,Extras' && pd.scene.trayList(0).length === ${nE} && localStorage.getItem('puzzledesk.trayColours') === '0'`));
+  check("loose pieces still apart", await ev(ringOk));
+  const pos = await ev("JSON.stringify(pd.scene.snapshot().board)");
+  await ev("document.getElementById('orgColours').click(), 1"); await sleep(600);
+  check("colour sort skips the hidden tray", (await ev("JSON.stringify(pd.scene.snapshot().board)")) === pos && /Colours tray is hidden/.test(await ev("document.getElementById('toast').textContent")));
+  await t_ev_click("#trayColours"); await sleep(1300);
+  check("Colours on again takes its pieces back", await ev(`pd.scene.trays.length === 3 && pd.scene.trayList(1).length === ${nC}`));
+  // switched again while the pieces are still gliding (a double press, three switches one after another): nothing stacked or left in mid-air
+  const quick = async (ids) => { for (const id of ids) { await ev(`document.getElementById('${id}').click(), 1`); await sleep(100); } await sleep(1500); };
+  const trayState = "pd.scene.trays.map((t, k) => t.name + ':' + pd.scene.trayList(k).length).join()";
+  await quick(["traysBtn", "traysBtn"]);
+  check("Trays pressed twice quickly: pieces back in their trays", (await ev(trayState)) === `Edges:${nE},Colours:${nC},Extras:0`, await ev(trayState));
+  await quick(["trayEdges", "trayColours", "trayExtras"]);
+  check("three trays off quickly: no overlaps", await ev(`pd.scene.trays.length === 0 && ${ringOk}`));
+  await quick(["trayEdges", "trayColours", "trayExtras"]);
+  check("three trays on quickly: pieces back in their trays", (await ev(trayState)) === `Edges:${nE},Colours:${nC},Extras:0`, await ev(trayState));
+
   await ev("document.getElementById('orgOutside').click(), 1"); await sleep(1500);
   check("organize outside frame: ring, no overlaps", await ev(ringOk));
 

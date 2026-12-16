@@ -8,6 +8,9 @@ const types = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/ja
   ".json": "application/json", ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp", ".svg": "image/svg+xml",
   ".woff2": "font/woff2", ".task": "application/octet-stream", ".y4m": "application/octet-stream" };
 
+// a free port from the system, for Chrome's debugging port (a random pick can hit another test browser and drive that one instead)
+export const freePort = () => new Promise((r) => { const s = createServer().listen(0, "127.0.0.1", () => { const { port } = s.address(); s.close(() => r(port)); }); });
+
 export function serve(port = 0, root = join(import.meta.dirname, "..")) {
   root = resolve(root);
   return createServer(async (req, res) => {

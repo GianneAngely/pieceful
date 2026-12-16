@@ -3,14 +3,14 @@ import { spawn } from "node:child_process";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { serve } from "./serve.mjs";
+import { serve, freePort } from "./serve.mjs";
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export async function launch({ width, height, mobile = false, root }) {
   const server = serve(0, root);
   const httpPort = await new Promise((r) => server.once("listening", () => r(server.address().port)));
-  const port = 9300 + Math.floor(Math.random() * 500);
+  const port = await freePort();
   const chrome = spawn("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", ["--headless=new", "--hide-scrollbars", "--mute-audio",   // never make sound on Angel's laptop
     "--disable-site-isolation-trials",   // keeps cross-origin iframes in this page's process so ev() can reach them
     `--remote-debugging-port=${port}`, `--user-data-dir=${mkdtempSync(join(tmpdir(), "pz-"))}`, "about:blank"], { stdio: "ignore" });

@@ -380,7 +380,14 @@
   @keyframes nudge { 0%, 100% { box-shadow: 0 0 0 0 rgba(255,157,180,0); background: transparent; } 50% { box-shadow: 0 0 0 5px rgba(255,157,180,.8); background: #ffe9ef; } }
   .cup.cheer svg { animation: cheer .7s cubic-bezier(.3,1.6,.5,1); }
   @keyframes cheer { 0% { transform: scale(1); } 40% { transform: scale(1.25) rotate(-6deg); } 100% { transform: none; } }
-  .no-trays #quickEdges, .no-trays #quickColours, .no-trays #orgEdges, .no-trays #orgColours { display: none !important; }
+  .no-trays #quickEdges, .no-trays #quickColours, .no-trays #orgEdges, .no-trays #orgColours, .no-trays #traysBtn, .no-trays #quickTrays { display: none !important; }
+  /* trays the player hid: their sort buttons go too; the Trays button is crossed out while every tray is hidden */
+  .hide-edges #quickEdges, .hide-edges #orgEdges, .hide-colours #quickColours, .hide-colours #orgColours { display: none !important; }
+  body:not(.hide-edges) #quickTrays { display: none !important; }
+  :is(#traysBtn, #quickTrays) :is(.slash, .gap) { display: none; }
+  :is(#traysBtn, #quickTrays).off :is(.slash, .gap) { display: inline; }
+  :is(#traysBtn, #quickTrays) .gap { stroke: var(--cream); stroke-width: 5.5; }
+  .trayset { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s4); }
   @media (pointer: coarse) { .menu .item kbd, .keys .kb { display: none; } }
   .keyset { display: grid; gap: var(--s3); }
   @media (pointer: coarse) and (hover: none) { .keyset { display: none; } }   /* a touch screen has no keys to change */
@@ -409,6 +416,7 @@
   <button id="organizeBtn" title="Organize pieces" aria-label="Organize pieces" aria-haspopup="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3.6a2.2 2.2 0 1 1 4 0H15v3.6a2.2 2.2 0 1 1 0 4V19H4z"/><path d="M17 4.5h3.5V8"/></svg></button>
   <button id="previewBtn" title="Preview (P). Hold, or hold Space: see-through picture in the frame" aria-label="Preview"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M4 17l5-5 4 4 2.5-2.5L20 17"/><circle cx="15.5" cy="9" r="1.6"/></svg></button>
   <button id="deskBtn" title="Table colour" aria-label="Table colour" aria-haspopup="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.4 0 2-1 1.6-2.1-.5-1.2.3-2.4 1.6-2.4H17a3.5 3.5 0 0 0 3.5-3.5c0-5-3.8-9-8.5-9z"/><circle cx="7.8" cy="11" r="1.2"/><circle cx="10.5" cy="7.3" r="1.2"/><circle cx="15" cy="7.6" r="1.2"/></svg></button>
+  <button id="traysBtn" title="Hide the sort trays (H)" aria-label="Trays"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3.5" width="16" height="6.5" rx="1.6"/><rect x="4" y="12" width="16" height="4" rx="1.4"/><rect x="4" y="18" width="16" height="2.5" rx="1.2"/><path class="gap" d="M4.5 3l15 18.5"/><path class="slash" d="M4.5 3l15 18.5"/></svg></button>
   <button id="togetherBtn" title="Play together"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h8v6a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3zM12 10.5h1.2a1.8 1.8 0 0 1 0 3.6H12M13 13h7v4a3 3 0 0 1-3 3h-1"/><path d="M7 4.5c-.6 1 .6 1.5 0 2.5M10 4.5c-.6 1 .6 1.5 0 2.5"/></svg></button>
   <button id="galleryBtn" title="Gallery" aria-label="Gallery"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3.5" width="16" height="17" rx="1.5"/><rect x="7" y="6.5" width="10" height="8" rx="1"/><path d="M8 18h8"/></svg><span id="galCount"></span></button>
   <button id="settingsBtn" title="Settings: sound, controls, accessibility" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/></svg></button>
@@ -490,6 +498,13 @@
     <p class="note">New shape from the next puzzle.</p>
     <label class="check"><input type="checkbox" id="easySnap"><span>Easy snap<small>Pieces join from a little further away.</small></span></label>
     <label class="check"><input type="checkbox" id="hintOn2"><span>Faint picture in the box</span></label>
+    <b class="sub">Sort trays</b>
+    <p class="note">Wooden trays beside the box, in puzzles of 48 pieces or more. Pieces in a tray you hide go back to the table.</p>
+    <div class="trayset">
+      <label class="check"><input type="checkbox" id="trayEdges"><span>Edges</span></label>
+      <label class="check"><input type="checkbox" id="trayColours"><span>Colours</span></label>
+      <label class="check"><input type="checkbox" id="trayExtras"><span>Extras</span></label>
+    </div>
   </div>
   <div class="panelbody" data-panel="controls" hidden>
     <label class="check"><input type="checkbox" id="toggleMode"><span>Tap to pick up, tap again to put down<small>No holding down: easier on your wrist.</small></span></label>

@@ -43,7 +43,7 @@ export const ID = {
   "puzzles finished": "puzzle selesai", "pieces placed": "keping terpasang", "Finished in": "Selesai dalam", "with": "dengan", "moves": "langkah", "of": "dari",
   "Best streak:": "Rentetan terbaik:", "joins": "sambungan", "in a row.": "berturut-turut.", "Together:": "Bareng:", "Your puzzle is saved.": "Puzzle-mu tersimpan.",
   "Puzzle will be": "Puzzle jadi", "quality": "kualitas", "excellent": "sangat bagus", "good": "bagus", "okay": "lumayan", "low": "rendah", "Drag the box or its handles to crop the picture.": "Geser kotak atau sudutnya untuk memotong gambar.",
-  "A big one: take your time.": "Yang besar: santai aja.", "Very tiny pieces on a phone.": "Keping sangat kecil di HP.",
+  "A big one: take your time.": "Puzzle besar: santai aja.", "Very tiny pieces on a phone.": "Keping sangat kecil di HP.",
   "No loose edge pieces left.": "Tidak ada keping tepi yang lepas.", "No loose pieces to sort.": "Tidak ada keping lepas untuk diurutkan.", "The Colours tray is full.": "Tray Warna sudah penuh.",
   "Pastel café": "Kafe pastel", "Puzzle on the desk": "Puzzle di meja", "Sunny study desk": "Meja belajar cerah", "Craft desk": "Meja kerajinan", "Book stack cat": "Kucing di tumpukan buku", "Sewing corner": "Pojok jahit", "Trinket shelf": "Rak pernak-pernik", "Cake counter": "Etalase kue", "Cat barista": "Kucing barista", "Rainy window": "Jendela hujan", "Bakery shelf": "Rak roti",
   "Café terrace": "Teras kafe", "Pancake breakfast": "Sarapan panekuk", "Night café": "Kafe malam",
@@ -78,6 +78,11 @@ export const ID = {
   "That picture could not be opened. Try a JPG or PNG.": "Gambar itu tidak bisa dibuka. Coba JPG atau PNG.",
   // shortcut list, table colours, small labels
   "Peek at the picture": "Intip gambarnya", "Finished": "Selesai", "Pause": "Jeda", "e.g. K7PQM": "mis. K7PQM",
+  // sort trays on / off (Settings > Puzzle, the Trays button, its key)
+  "Trays": "Tray", "Sort trays": "Tray sortir", "Hide the sort trays": "Sembunyikan tray sortir", "Show the sort trays": "Tampilkan tray sortir",
+  "Show or hide the sort trays": "Tampilkan atau sembunyikan tray sortir",
+  "Wooden trays beside the box, in puzzles of 48 pieces or more. Pieces in a tray you hide go back to the table.": "Tray kayu di samping kotak, untuk puzzle 48 keping ke atas. Keping di tray yang kamu sembunyikan kembali ke meja.",
+  "The Edges tray is hidden.": "Tray Tepi sedang disembunyikan.", "The Colours tray is hidden.": "Tray Warna sedang disembunyikan.",
   "Lilac": "Lila", "Cream": "Krem", "Sage": "Hijau sage", "Sky": "Biru langit", "Pink": "Merah muda", "Warm wood": "Kayu hangat",
   "Dark navy": "Biru tua", "Charcoal": "Arang", "Green felt": "Flanel hijau", "Linen": "Linen", "Wood table": "Meja kayu",
 };
