@@ -133,11 +133,12 @@ try {
       await t.ev("pd.coop.create(false).then(() => 1)"); const code = await t.ev("pd.coop.code");
       check("Together opens a table in the app", /^[A-Z0-9]{5}$/.test(code ?? "") && !t.errors.length, [code, t.errors]);
       await t.ev("pd.coop.open(), 1"); await sleep(600); await t.shoot("8-together");
+      await t.ev("document.querySelector('#togetherClose').click(), 1"); await sleep(400);   // it covers the table
       await u.ev(`pd.coop.join('${code}').then(() => 1)`);
       const met = await until(() => u.ev("pd.coop.peers.size === 1"), 60000);
       check("two copies of the app meet (needs an open network)", met);
       if (met) {
-        await until(() => u.ev("pd.state().n === " + 12)); await t.drag(await t.ev("pd.at(0)"), await t.ev("pd.home(0)"));
+        await until(() => u.ev("pd.coop.wantState === false && pd.scene.locked && pd.state().n > 0")); await sleep(1500); await t.drag(await t.ev("pd.at(0)"), await t.ev("pd.home(0)"));
         check("a move shows on the other side", await until(() => u.ev("pd.scene.locked(0)"), 10000));
       }
     } finally { await u.quit(); }
