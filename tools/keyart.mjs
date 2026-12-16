@@ -12,7 +12,7 @@ const N={
  banner:{w:960,h:300,d:4,img:"cafe/barista",n:35,seed:11,boxw:330,bx:716,by:150,
    out:[[5,-1.75,-.1],[12,-1.95,1.4],[6,7.8,-.1],[20,7.85,1.5],[27,7.8,3.2]],
    logo:{x:246,y:46,s:100,t:25}, props:[["mug",44,202,84],["cat",392,176,140]]},
- embed:{w:960,h:600,d:2,img:"cafe/barista",n:35,seed:11,boxw:420,bx:480,by:372,ring:1,out:[],logo:{x:480,y:34,s:104,t:24},props:[["cat",20,420,180],["mug",806,444,118]]},
+ embed:{w:960,h:600,d:2,img:"cafe/barista",n:35,seed:11,boxw:460,bx:480,by:300,ring:1,out:[],props:[["cat",20,420,180],["mug",806,444,118]]},
  bg:{w:2560,h:1440,d:1,img:"cafe/barista",n:70,cols:10,rows:7,seed:11,boxw:770,bx:1280,by:720,nobox:1,out:[]},
 };
 const name=process.argv[2], c={...N[name]};
