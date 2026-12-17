@@ -12,6 +12,9 @@ art/
 # screenshots and logs written by the headless checks in tools/
 report/
 
+# working notes
+docs/dev/
+
 # desktop builds
 node_modules/
 release/

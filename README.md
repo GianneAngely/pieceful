@@ -162,7 +162,7 @@ The scripts in `tools/` play the game in a muted headless Chrome (macOS path) an
 - **test/, tools/**: unit tests, headless checks, art and music scripts
 - **proto/**: the first Phaser and Pixi speed test
 - **desktop/, electron-builder.yml**: the desktop window, the icons and the build settings
-- **docs/**: the images in this README and the music licences. Design notes and the progress log (mostly in Indonesian) are in `docs/dev/`
+- **docs/**: the images in this README and the music licences.
 
 ## Credits
 
