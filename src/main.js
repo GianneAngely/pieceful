@@ -2334,8 +2334,9 @@ const wantsOther = (params.has("n") && (Number(params.get("n")) !== saved?.count
 let resume = saved?.v === 1 && saved.image !== "test" && !saved.finished && !params.has("new") && !wantsOther ? saved : null;
 let item = await lib.find(resume?.image ?? params.get("img") ?? DEFAULT_REF);
 if (!item) { resume = null; item = await lib.find(DEFAULT_REF); }   // e.g. a photo that was dropped
-// a plain visit opens on the home screen (links with options, tests and the itch embed with ?mute go straight to the table)
-const showHome = !location.search || params.has("home");
+// a plain visit opens on the home screen (links with options, tests and the itch embed with ?mute go straight to the table);
+// itch adds ?v=<number> to every embed, which is still a plain visit
+const showHome = ![...params.keys()].some((k) => k !== "v") || params.has("home");
 if (showHome) ui.openPicker(true, resume);
 let picture;
 try { picture = resume ? await lib.picture(item, resume.L, resume.crop) : fitLong(await lib.picture(item, LONG), clampN(params.get("n") ?? 48)); }
